@@ -17,6 +17,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - macOS sync and async Unix streams now return peer uid/gid/pid from `getpeereid` and `LOCAL_PEERPID` when all three are available. Previously `peer_credentials()` returned `None` on macOS; it still returns `None` if the pid cannot be observed. Linux tuple behavior is unchanged.
 - Added typed `peer_evidence()` to Rust streams and peers with source, optional pid, and explicit unavailable reason. Peer evidence is not authentication. Windows remains unavailable.
+- Refreshed compatible Rust lockfile dependencies: `serde_json` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, peer/FFI/schema/CLI JSON parsing); `rustls` (`RUSTSEC-2026-0346`, `RUSTSEC-2026-0347`, `RUSTSEC-2026-0348`, `RUSTSEC-2026-0349`), `rustls-webpki` (`RUSTSEC-2026-0382`), `webpki-root-certs` (`RUSTSEC-2026-0383`), and `url` (`RUSTSEC-2026-0592`) on the `schema` HTTP-resolver path; `tokio` (`RUSTSEC-2026-0386`) on the `async` feature path; `rustix` (`RUSTSEC-2026-0486`) on the CLI path; and non-yanked `pin-project-lite` and `yoke-derive`.
 
 ## [0.2.5] — 2026-08-25
 
