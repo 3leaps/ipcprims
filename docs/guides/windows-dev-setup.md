@@ -277,10 +277,11 @@ Expected output:
 [ok] Bootstrap complete
 ```
 
-For Go bindings, also install `cbindgen` (generates the C header from the FFI crate):
+For Go bindings, also install `cbindgen` (generates the C header from the FFI crate) and the `llvm-tools` rustup component (strips LTO bitcode from static archives; Python 3.9+ verifies the stripped archives):
 
 ```sh
-cargo install cbindgen --locked
+rustup component add llvm-tools
+cargo install cbindgen --version 0.29.2 --locked
 ```
 
 **sfetch and goneat** can be installed via the 3leaps scoop bucket:
@@ -293,7 +294,7 @@ scoop install sfetch goneat
 If the scoop bucket doesn't carry goneat yet, install goneat via sfetch after sfetch is available:
 
 ```sh
-sfetch --repo fulmenhq/goneat --tag v0.5.1
+sfetch --repo fulmenhq/goneat --tag v0.6.5
 ```
 
 ---

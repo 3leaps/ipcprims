@@ -8,12 +8,12 @@
 #   make fmt        - Format code (cargo fmt)
 #   make build      - Build all crates
 
-.PHONY: all help bootstrap bootstrap-force tools check test fmt fmt-check lint build clean version install dogfood-cli
+.PHONY: all help bootstrap bootstrap-rust-tools bootstrap-force tools goneat-version check check-all test fmt fmt-check lint build clean version install dogfood-cli
 .PHONY: doctor-env
 .PHONY: check-windows check-windows-msvc check-windows-gnu check-windows-arm64-msvc
 .PHONY: clippy-targets check-unix-clippy
 .PHONY: ffi-header build-ffi go-bindings-sync go-build go-test ts-build ts-test
-.PHONY: precommit prepush ci-clippy check-targets npm-publish-prereqs-check deny audit
+.PHONY: precommit prepush ci-clippy check-targets npm-publish-prereqs-check planning-hygiene ci-pins-sync ci-pins-check deny audit
 .PHONY: msrv
 .PHONY: build-release
 .PHONY: version-patch version-minor version-major version-set version-sync version-check
@@ -32,8 +32,14 @@ VERSION := $(shell cargo metadata --format-version 1 2>/dev/null | \
 
 BIN_DIR := $(CURDIR)/bin
 
-SFETCH_VERSION := latest
-GONEAT_VERSION ?= v0.5.1
+SFETCH_VERSION := v0.4.11
+GONEAT_VERSION ?= v0.6.5
+GONEAT_FORMAT_FAIL_ON ?= medium
+CBINDGEN_VERSION := 0.29.2
+CARGO_DENY_VERSION := 0.20.2
+CARGO_AUDIT_VERSION := 0.22.2
+CARGO_EDIT_VERSION := 0.13.8
+RUST_STABLE_VERSION ?= $(shell sed -n 's/^stable = "\([^"]*\)"/\1/p' config/ci/pins.toml 2>/dev/null)
 
 SFETCH = $(shell [ -x "$(BIN_DIR)/sfetch" ] && echo "$(BIN_DIR)/sfetch" || command -v sfetch 2>/dev/null)
 GONEAT = $(shell command -v goneat 2>/dev/null)
@@ -74,13 +80,14 @@ help: ## Show available targets
 	@echo ""
 	@echo "Quality gates:"
 	@echo "  check           Run all quality checks (fmt, lint, test, deny)"
+	@echo "  check-all       Run all quality and hygiene checks"
 	@echo "  ci              Run exactly what CI runs (fmt, clippy, test, deny, version-check)"
 	@echo "  test            Run test suite"
-	@echo "  fmt             Format code (cargo fmt)"
-	@echo "  lint            Run baseline lint through goneat"
+	@echo "  fmt             Format code (cargo fmt + goneat)"
+	@echo "  lint            Run Rust Clippy and baseline lint through goneat"
 	@echo "  precommit       Pre-commit checks (fast: fmt, clippy)"
-	@echo "  prepush         Pre-push checks (including current CI stable Clippy)"
-	@echo "  ci-clippy       Update stable Rust and run the CI Clippy command"
+	@echo "  prepush         Pre-push checks (including pinned CI Rust Clippy)"
+	@echo "  ci-clippy       Run the CI Clippy command on the pinned Rust toolchain"
 	@echo "  check-targets   Check async Rust peer code for Linux x64/arm64 and Windows x64"
 	@echo "  clippy-targets  Lint non-host Linux x64/arm64 and Windows x64 targets"
 	@echo "  msrv            Verify build+test on MSRV toolchain (core crates)"
@@ -126,19 +133,27 @@ bootstrap: ## Install required tools (sfetch -> goneat)
 		exit 1; \
 	fi
 	@echo "[ok] curl found"
+	@if ! command -v python3 >/dev/null 2>&1; then \
+		echo "[!!] python3 not found (Python 3.9+ required for CI pin and archive checks)"; \
+		exit 1; \
+	fi
+	@if ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then \
+		echo "[!!] python3 >= 3.9 required (found: $$(python3 --version 2>&1))"; \
+		exit 1; \
+	fi
+	@echo "[ok] python3: $$(python3 --version 2>&1)"
 	@if ! command -v cargo >/dev/null 2>&1; then \
 		echo "[!!] cargo not found (required)"; \
 		echo ""; \
-		echo "Install Rust toolchain:"; \
-		echo "  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh"; \
+		echo "Install Rust toolchain $(RUST_STABLE_VERSION) (see config/ci/pins.toml) via rustup (https://rustup.rs)"; \
 		exit 1; \
 	fi
 	@echo "[ok] cargo: $$(cargo --version)"
 	@echo ""
 	@mkdir -p "$(BIN_DIR)"
 	@if [ ! -x "$(BIN_DIR)/sfetch" ] && ! command -v sfetch >/dev/null 2>&1; then \
-		echo "[..] Installing sfetch (trust anchor)..."; \
-		curl -fsSL https://github.com/3leaps/sfetch/releases/latest/download/install-sfetch.sh | bash -s -- --dir "$(BIN_DIR)" --yes; \
+		echo "[..] Installing sfetch $(SFETCH_VERSION) (trust anchor)..."; \
+		curl -fsSL https://github.com/3leaps/sfetch/releases/download/$(SFETCH_VERSION)/install-sfetch.sh | bash -s -- --tag "$(SFETCH_VERSION)" --dir "$(BIN_DIR)" --yes; \
 	else \
 		echo "[ok] sfetch already installed"; \
 	fi
@@ -163,27 +178,55 @@ bootstrap: ## Install required tools (sfetch -> goneat)
 		echo "[!!] goneat installation failed"; exit 1; \
 	fi
 	@echo ""
-	@echo "[..] Checking Rust dev tools..."
+	@if command -v go >/dev/null 2>&1; then \
+		echo "[..] goneat tools: bootstrap (install pinned)"; \
+		goneat doctor tools --config .goneat/tools.yaml --scope bootstrap --install --yes; \
+	else \
+		echo "[--] go not found; skipping go-install foundation tools"; \
+	fi
+	@$(MAKE) bootstrap-rust-tools
+	@echo ""
+	@echo "[ok] Bootstrap complete"
+
+bootstrap-rust-tools: ## Install pinned Rust dev tools and llvm-tools component
+	@echo "[..] Checking pinned Rust dev tools..."
 	@if ! command -v cargo-deny >/dev/null 2>&1; then \
-		echo "[..] Installing cargo-deny..."; \
-		cargo install cargo-deny --locked; \
+		echo "[..] Installing cargo-deny $(CARGO_DENY_VERSION)..."; \
+		cargo install cargo-deny --version $(CARGO_DENY_VERSION) --locked; \
 	else \
 		echo "[ok] cargo-deny installed"; \
 	fi
 	@if ! command -v cargo-audit >/dev/null 2>&1; then \
-		echo "[..] Installing cargo-audit..."; \
-		cargo install cargo-audit --locked; \
+		echo "[..] Installing cargo-audit $(CARGO_AUDIT_VERSION)..."; \
+		cargo install cargo-audit --version $(CARGO_AUDIT_VERSION) --locked; \
 	else \
 		echo "[ok] cargo-audit installed"; \
 	fi
 	@if ! cargo set-version -V >/dev/null 2>&1; then \
-		echo "[..] Installing cargo-edit..."; \
-		cargo install cargo-edit --locked; \
+		echo "[..] Installing cargo-edit $(CARGO_EDIT_VERSION)..."; \
+		cargo install cargo-edit --version $(CARGO_EDIT_VERSION) --locked; \
 	else \
 		echo "[ok] cargo-edit installed"; \
 	fi
-	@echo ""
-	@echo "[ok] Bootstrap complete"
+	@if ! command -v cbindgen >/dev/null 2>&1; then \
+		echo "[..] Installing cbindgen $(CBINDGEN_VERSION)..."; \
+		cargo install cbindgen --version $(CBINDGEN_VERSION) --locked; \
+	else \
+		echo "[ok] cbindgen installed"; \
+	fi
+	@if command -v rustup >/dev/null 2>&1; then \
+		if rustup component list --installed 2>/dev/null | grep -q '^llvm-tools'; then \
+			echo "[ok] rustup component llvm-tools installed"; \
+		else \
+			echo "[..] Installing rustup component llvm-tools (for static archive bitcode stripping)..."; \
+			rustup component add llvm-tools; \
+		fi; \
+	elif command -v llvm-objcopy >/dev/null 2>&1 || command -v objcopy >/dev/null 2>&1; then \
+		echo "[ok] system objcopy available"; \
+	else \
+		echo "[!!] neither rustup nor llvm-objcopy/objcopy found (required for make build-ffi)"; \
+		exit 1; \
+	fi
 
 bootstrap-force: ## Force reinstall all tools
 	@$(MAKE) bootstrap FORCE=1
@@ -231,11 +274,30 @@ doctor-env: ## Report shell, platform, and tool availability
 		echo "[--] fnm not found (optional)"; \
 	fi
 	@echo ""
-	@echo "-- Go --"
+	@echo "-- Go & Python --"
 	@if command -v go >/dev/null 2>&1; then \
 		echo "[ok] go: $$(go version)"; \
 	else \
 		echo "[!!] go not found"; \
+	fi
+	@if command -v python3 >/dev/null 2>&1; then \
+		echo "[ok] python3: $$(python3 --version 2>&1) ($$(command -v python3))"; \
+	else \
+		echo "[!!] python3 not found (Python 3.9+ required)"; \
+	fi
+	@SYSROOT="$$(rustc --print sysroot 2>/dev/null || true)"; \
+	SYS_OBJCOPY=""; \
+	if [ -n "$$SYSROOT" ] && [ -d "$$SYSROOT/lib/rustlib" ]; then \
+		SYS_OBJCOPY="$$(find "$$SYSROOT/lib/rustlib" -maxdepth 3 \( -name 'llvm-objcopy*' -o -name 'rust-objcopy*' \) 2>/dev/null | head -n 1 || true)"; \
+	fi; \
+	if command -v llvm-objcopy >/dev/null 2>&1; then \
+		echo "[ok] objcopy: $$(command -v llvm-objcopy)"; \
+	elif [ -n "$$SYS_OBJCOPY" ]; then \
+		echo "[ok] objcopy: $$SYS_OBJCOPY"; \
+	elif command -v objcopy >/dev/null 2>&1; then \
+		echo "[ok] objcopy: $$(command -v objcopy)"; \
+	else \
+		echo "[!!] objcopy MISSING (run: rustup component add llvm-tools)"; \
 	fi
 	@echo ""
 	@echo "-- Foundation Tools --"
@@ -253,45 +315,60 @@ doctor-env: ## Report shell, platform, and tool availability
 # Quality Gates
 # -----------------------------------------------------------------------------
 
+goneat-version: ## Print PATH goneat vs Makefile pin
+	@if ! command -v goneat >/dev/null 2>&1; then \
+		echo "[!!] goneat not found (run 'make bootstrap')"; \
+		exit 1; \
+	fi
+	@echo "[ok] goneat: $$(goneat version 2>&1 | head -n1)"
+	@echo "[ok] Makefile GONEAT_VERSION=$(GONEAT_VERSION)"
+
 check: fmt-check lint test deny ## Run all quality checks
 	@echo "[ok] All quality checks passed"
+
+check-all: check version-check npm-publish-prereqs-check planning-hygiene ## Run all quality and hygiene checks
+	@echo "[ok] All repository checks passed"
 
 test: ## Run test suite
 	@echo "Running tests..."
 	$(CARGO) test --workspace --all-features
 	@echo "[ok] Tests passed"
 
-fmt: ## Format code (cargo fmt + goneat format)
+fmt: ## Format code (cargo fmt + goneat assess format --fix)
 	@echo "Formatting Rust..."
 	$(CARGO) fmt --all
 	@if command -v goneat >/dev/null 2>&1; then \
-		echo "Formatting markdown, YAML, JSON..."; \
-		goneat format --quiet; \
+		echo "Formatting markdown, YAML, JSON (goneat assess format --fix)..."; \
+		goneat assess --categories format --fix --fail-on $(GONEAT_FORMAT_FAIL_ON) --ci-summary --log-level warn --output /dev/null; \
 	else \
 		echo "[!!] goneat not found — skipping non-Rust formatting (run 'make bootstrap')"; \
 	fi
+	@if command -v shfmt >/dev/null 2>&1; then \
+		echo "Formatting shell scripts (shfmt)..."; \
+		shfmt -w $$(git ls-files '*.sh'); \
+	fi
 	@echo "[ok] Formatting complete"
 
-fmt-check: ## Check formatting without modifying
+fmt-check: goneat-version ## Check formatting without modifying
 	@echo "Checking Rust formatting..."
 	$(CARGO) fmt --all -- --check
-	@if command -v goneat >/dev/null 2>&1; then \
-		echo "Checking markdown, YAML, JSON formatting..."; \
-		goneat format --check --quiet; \
-	else \
-		echo "[!!] goneat not found — skipping non-Rust format check (run 'make bootstrap')"; \
-	fi
+	@echo "Checking markdown, YAML, JSON formatting (goneat assess format)..."
+	goneat assess --categories format --check --fail-on $(GONEAT_FORMAT_FAIL_ON) --ci-summary --log-level warn --output /dev/null
 	@echo "[ok] Formatting check passed"
 
-lint: ## Run baseline lint through goneat
-	@if command -v goneat >/dev/null 2>&1; then \
-		echo "Linting Rust, YAML, shell, workflows..."; \
-		goneat assess --categories lint --fail-on medium --ci-summary --log-level warn; \
-	else \
-		echo "[!!] goneat not found — baseline lint requires goneat (run 'make bootstrap')"; \
-		exit 1; \
-	fi
+lint: goneat-version ci-pins-check ## Run linting (cargo clippy + CI pin check + goneat lint)
+	@echo "Linting Rust..."
+	RUSTFLAGS="-Dwarnings" $(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
+	@./scripts/check-npm-publish-prereqs.sh
+	@echo "Linting YAML, shell, workflows..."
+	goneat assess --categories lint --check --fail-on medium --ci-summary --log-level warn --output /dev/null
 	@echo "[ok] Linting passed"
+
+ci-pins-sync: ## Propagate config/ci/pins.toml markers across GitHub workflows
+	@python3 -I -B scripts/check-ci-pins.py sync
+
+ci-pins-check: ## Verify workflow pins, runner labels, and Rust versions match config/ci/pins.toml
+	@python3 -I -B scripts/check-ci-pins.py check
 
 check-windows: check-windows-msvc check-windows-gnu check-windows-arm64-msvc ## Run Windows target cargo checks (no link)
 	@echo "[ok] Windows target checks passed"
@@ -379,23 +456,44 @@ ffi-header: ## Generate C header from ipcprims-ffi
 		cbindgen --config cbindgen.toml --crate ipcprims-ffi --output crates/ipcprims-ffi/include/ipcprims.h; \
 		echo "[ok] Generated crates/ipcprims-ffi/include/ipcprims.h"; \
 	else \
-		echo "[!!] cbindgen not found (cargo install cbindgen)"; \
+		echo "[!!] cbindgen not found (cargo install cbindgen --version $(CBINDGEN_VERSION) --locked)"; \
 		exit 1; \
 	fi
 
+FFI_BUILD_RESOLVE_PY := import json,os,sys; msgs=[json.loads(l) for l in sys.stdin]; ok=any(m.get("reason")=="build-finished" and m.get("success") is True for m in msgs); out=[f for m in msgs if m.get("reason")=="compiler-artifact" and m.get("target",{}).get("name") in ("ipcprims_ffi","ipcprims-ffi") and "staticlib" in m.get("target",{}).get("crate_types",[]) for f in m.get("filenames",[]) if f.endswith((".a",".lib"))]; sys.exit(1) if (not ok or len(out)!=1 or not os.path.isfile(out[0])) else print(out[0])
+
 build-ffi: ffi-header ## Build FFI library artifacts
 	@echo "Building ipcprims-ffi..."
-	$(CARGO) build --release -p ipcprims-ffi
-	@echo "[ok] Built target/release/libipcprims_ffi.a and shared library variants"
+	@set -eu; \
+	static_lib="$$($(CARGO) build --release -p ipcprims-ffi --message-format=json-render-diagnostics | \
+		python3 -I -B -c '$(FFI_BUILD_RESOLVE_PY)')" && \
+	case "$$static_lib" in \
+		*.a) \
+			bash scripts/strip-ffi-bitcode.sh "$$static_lib" && \
+			echo "[ok] Built $$static_lib (bitcode-stripped) and shared library variants" ;; \
+		*.lib) \
+			echo "[ok] Built $$static_lib (MSVC staticlib; Go cgo bitcode strip skipped) and shared library variants" ;; \
+		*) \
+			echo "[!!] Unexpected FFI staticlib artifact: $$static_lib" >&2; \
+			exit 1 ;; \
+	esac
 
 go-bindings-sync: build-ffi ## Sync FFI header + static lib into Go bindings
 	@echo "Syncing FFI artifacts for Go ($(GO_PLATFORM))..."
-	@mkdir -p $(GO_BINDINGS_DIR)/include
-	@mkdir -p $(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)
-	@mkdir -p $(GO_BINDINGS_DIR)/lib/$(GO_PLATFORM)
-	@cp crates/ipcprims-ffi/include/ipcprims.h $(GO_BINDINGS_DIR)/include/ipcprims.h
-	@cp target/release/libipcprims_ffi.a $(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)/libipcprims_ffi.a
-	@echo "[ok] Synced Go binding artifacts into $(GO_BINDINGS_DIR)"
+	@set -eu; \
+	static_lib="$$($(CARGO) build --release -p ipcprims-ffi --message-format=json-render-diagnostics | \
+		python3 -I -B -c '$(FFI_BUILD_RESOLVE_PY)')" && \
+	case "$$static_lib" in \
+		*.a) ;; \
+		*) \
+			echo "[!!] Go cgo bindings require a GNU static archive (.a), got $$static_lib (on Windows use x86_64-pc-windows-gnu)" >&2; \
+			exit 1 ;; \
+	esac && \
+	mkdir -p "$(GO_BINDINGS_DIR)/include" "$(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)" "$(GO_BINDINGS_DIR)/lib/$(GO_PLATFORM)" && \
+	cp crates/ipcprims-ffi/include/ipcprims.h "$(GO_BINDINGS_DIR)/include/ipcprims.h" && \
+	cp "$$static_lib" "$(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)/libipcprims_ffi.a" && \
+	bash scripts/strip-ffi-bitcode.sh "$(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)/libipcprims_ffi.a" && \
+	echo "[ok] Synced Go binding artifacts from $$static_lib into $(GO_BINDINGS_DIR)"
 
 go-build: go-bindings-sync ## Build Go bindings
 	@echo "Building Go bindings..."
@@ -449,11 +547,16 @@ dogfood-cli: ## Run end-to-end CLI dogfooding matrix
 precommit: fmt-check lint ## Run pre-commit checks (fast)
 	@echo "[ok] Pre-commit checks passed"
 
-# Direct Cargo Clippy is a goneat v0.6.0 configuration gap: upstream needs
-# target, features, all-targets, deny-warnings, and toolchain selection in Rust lint config.
-ci-clippy: ## Match the floating stable Rust toolchain used by CI
-	rustup update stable --no-self-update
-	RUSTFLAGS="-Dwarnings" cargo +stable clippy --workspace --all-targets --all-features -- -D warnings
+# Direct Cargo Clippy fills goneat's Rust lint configuration gap (all-targets,
+# all-features, deny-warnings, and pinned CI toolchain from config/ci/pins.toml).
+ci-clippy: ## Run the CI Clippy command against the pinned Rust toolchain
+	@test -n "$(RUST_STABLE_VERSION)" || { echo "[!!] RUST_STABLE_VERSION is empty (check config/ci/pins.toml)"; exit 1; }
+	@if ! rustup run "$(RUST_STABLE_VERSION)" cargo --version >/dev/null 2>&1; then \
+		rustup toolchain install "$(RUST_STABLE_VERSION)" --profile minimal --component clippy --no-self-update; \
+	else \
+		rustup component add --toolchain "$(RUST_STABLE_VERSION)" clippy >/dev/null 2>&1 || true; \
+	fi
+	RUSTFLAGS="-Dwarnings" rustup run "$(RUST_STABLE_VERSION)" cargo clippy --workspace --all-targets --all-features -- -D warnings
 
 check-targets: ## Check async peer transport on cross-platform CI targets
 	@for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do \
@@ -463,23 +566,31 @@ check-targets: ## Check async peer transport on cross-platform CI targets
 
 # Same goneat gap as ci-clippy; lint each non-host triple covered by check-targets.
 clippy-targets: ## Lint async foundation crates on non-host CI targets
-	rustup update stable --no-self-update
 	@set -eu; \
-	host=$$(rustc +stable -vV | sed -n 's/^host: //p'); \
+	test -n "$(RUST_STABLE_VERSION)" || { echo "[!!] RUST_STABLE_VERSION is empty (check config/ci/pins.toml)"; exit 1; }; \
+	if ! rustup run "$(RUST_STABLE_VERSION)" cargo --version >/dev/null 2>&1; then \
+		rustup toolchain install "$(RUST_STABLE_VERSION)" --profile minimal --component clippy --no-self-update; \
+	else \
+		rustup component add --toolchain "$(RUST_STABLE_VERSION)" clippy >/dev/null 2>&1 || true; \
+	fi; \
+	host=$$(rustup run "$(RUST_STABLE_VERSION)" rustc -vV | sed -n 's/^host: //p'); \
 	test -n "$$host"; \
 	for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do \
 		if [ "$$target" = "$$host" ]; then continue; fi; \
-		rustup target add --toolchain stable "$$target"; \
-		RUSTFLAGS="-Dwarnings" cargo +stable clippy --locked \
+		rustup target add --toolchain "$(RUST_STABLE_VERSION)" "$$target"; \
+		RUSTFLAGS="-Dwarnings" rustup run "$(RUST_STABLE_VERSION)" cargo clippy --locked \
 			-p ipcprims-transport -p ipcprims-frame -p ipcprims-peer \
 			--all-targets --features async --target "$$target" -- -D warnings; \
 	done
 
-prepush: check ci-clippy check-targets clippy-targets version-check npm-publish-prereqs-check ## Run pre-push checks (thorough)
+prepush: check ci-clippy check-targets clippy-targets version-check npm-publish-prereqs-check planning-hygiene ## Run pre-push checks (thorough)
 	@echo "[ok] Pre-push checks passed"
 
 npm-publish-prereqs-check: ## Validate TypeScript npm trusted-publishing workflow prerequisites
 	@./scripts/check-npm-publish-prereqs.sh
+
+planning-hygiene: ## Verify no private planning-plane references exist in tracked files
+	@bash scripts/check-planning-hygiene.sh
 
 # -----------------------------------------------------------------------------
 # Version Management
@@ -531,7 +642,7 @@ version-sync: ## Sync VERSION file to Cargo.toml and TypeScript package manifest
 		cargo set-version --workspace "$$ver"; \
 		echo "[ok] Synced Cargo.toml to $$ver"; \
 	else \
-		echo "[!!] cargo-edit not installed (cargo install cargo-edit)"; \
+		echo "[!!] cargo-edit not installed (cargo install cargo-edit --version $(CARGO_EDIT_VERSION) --locked)"; \
 		echo "Manual update required: set version = \"$$ver\" in Cargo.toml"; \
 	fi
 	@ver=$$(cat $(VERSION_FILE)); \

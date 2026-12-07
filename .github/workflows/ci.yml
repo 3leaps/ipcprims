@@ -11,62 +11,78 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-Dwarnings"
+  CBINDGEN_VERSION: "0.29.2"
+  CARGO_AUDIT_VERSION: "0.22.2"
 # NOTE: MSRV and (future) Miri checks are available locally via `make msrv` / `make miri`.
 # Workspace MSRV: 1.88.0 (workspace Cargo.toml)
 jobs:
   format:
-    name: Format Check
-    runs-on: ubuntu-latest
+    name: Format & Goneat Lint
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
+    container:
+      image: ghcr.io/fulmenhq/goneat-tools-runner-glibc:v0.5.17@sha256:4158bc8fd7af37c6cba5a8d88529e05528a83db89a2f51217a2f1576a45e87d6
+      options: --user root
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+      - name: Check formatting through Goneat DX
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make fmt-check
+      - name: Lint YAML, shell, workflows, and Makefile
+        run: |
+          python3 -I -B scripts/check-ci-pins.py check
+          goneat assess --categories lint --check --fail-on medium --ci-summary --log-level warn --output /dev/null
   lint:
     name: Clippy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # goneat v0.6.0 cannot configure all-targets, all-features, or deny-warnings
-      # for Rust lint; upstream needs configurable Rust Clippy options.
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+          components: clippy
+      # goneat ignores rust: in assess.yaml, so Clippy runs directly here.
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
   windows-clippy:
     name: Windows Clippy
-    runs-on: windows-latest
+    runs-on: windows-2025  # pin:runner=windows-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
         with:
+          toolchain: "1.98.1"  # pin:rust=stable
           components: clippy
       - name: Verify native host
         shell: bash
         run: test "$(rustc -vV | awk '/^host:/{print $2}')" = "x86_64-pc-windows-msvc"
-      # goneat v0.6.0 cannot configure all-targets, all-features, or deny-warnings
-      # for Rust lint; upstream needs configurable Rust Clippy options.
+      # goneat ignores rust: in assess.yaml, so Clippy runs directly here.
       - name: Run native Windows Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
   msrv:
     name: MSRV (core crates, rust 1.88.0)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Install Rust 1.88.0
-        uses: dtolnay/rust-toolchain@stable
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: 1.88.0
+          toolchain: "1.88.0"  # pin:rust=msrv
       - name: MSRV build + test
         run: make msrv
   windows-cross-check:
     name: Windows Check (${{ matrix.target }})
-    runs-on: windows-latest
+    runs-on: windows-2025  # pin:runner=windows-x64
     strategy:
       fail-fast: false
       matrix:
@@ -75,11 +91,13 @@ jobs:
           - target: x86_64-pc-windows-gnu
           - target: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
         with:
+          toolchain: "1.98.1"  # pin:rust=stable
           targets: ${{ matrix.target }}
       # Runs on a real Windows runner. Keep this aligned with local
       # `make check-windows*`: foundation crates only.
@@ -97,15 +115,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
+          - runner: windows-2025  # pin:runner=windows-x64
             target: x86_64-pc-windows-msvc
           - runner: windows-latest-arm64-s
             target: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Verify native host
         shell: bash
         run: test "$(rustc -vV | awk '/^host:/{print $2}')" = "${{ matrix.target }}"
@@ -118,15 +139,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
+          - runner: windows-2025  # pin:runner=windows-x64
             target: x86_64-pc-windows-msvc
           - runner: windows-latest-arm64-s
             target: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Verify native host
         shell: bash
         run: test "$(rustc -vV | awk '/^host:/{print $2}')" = "${{ matrix.target }}"
@@ -139,15 +163,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: windows-latest
+          - runner: windows-2025  # pin:runner=windows-x64
             target: x86_64-pc-windows-msvc
           - runner: windows-latest-arm64-s
             target: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Verify native host
         shell: bash
         run: test "$(rustc -vV | awk '/^host:/{print $2}')" = "${{ matrix.target }}"
@@ -162,19 +189,23 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            runner: ubuntu-latest
+            runner: ubuntu-24.04  # pin:runner=linux-x64
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-latest-arm64-s
           - target: aarch64-apple-darwin
-            runner: macos-latest
+            runner: macos-15  # pin:runner=macos-arm64
           - target: x86_64-pc-windows-msvc
-            runner: windows-latest
+            runner: windows-2025  # pin:runner=windows-x64
           - target: aarch64-pc-windows-msvc
             runner: windows-latest-arm64-s
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Verify native host
         shell: bash
         run: test "$(rustc -vV | awk '/^host:/{print $2}')" = "${{ matrix.target }}"
@@ -184,7 +215,7 @@ jobs:
     name: platforms
     if: always()
     needs: [test, windows-test, windows-test-async, windows-dogfood, windows-clippy]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
       - name: Require all native platforms and Windows runtime jobs
         run: |
@@ -201,28 +232,35 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-24.04  # pin:runner=linux-x64
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest-arm64-s
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-15  # pin:runner=macos-arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Build release
         run: cargo build --workspace --release
   test-musl:
     name: Test (Linux musl)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Install musl tools
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - name: Add musl target
-        run: rustup target add x86_64-unknown-linux-musl
+      - name: Install Rust and musl target
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+          targets: x86_64-unknown-linux-musl
       - name: Build with musl
         run: cargo build --workspace --exclude ipcprims-napi --target x86_64-unknown-linux-musl
       - name: Test with musl
@@ -235,15 +273,20 @@ jobs:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-24.04  # pin:runner=linux-x64
           - target: aarch64-apple-darwin
-            os: macos-latest
+            os: macos-15  # pin:runner=macos-arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+          components: llvm-tools
       - name: Install cbindgen
-        run: cargo install cbindgen --locked
+        run: cargo install cbindgen --version "${CBINDGEN_VERSION}" --locked
       - name: Build FFI crate
         run: cargo build --release -p ipcprims-ffi
       - name: Generate header
@@ -263,27 +306,32 @@ jobs:
       matrix:
         include:
           - target: linux-amd64
-            os: ubuntu-latest
+            os: ubuntu-24.04  # pin:runner=linux-x64
           - target: darwin-arm64
-            os: macos-latest
+            os: macos-15  # pin:runner=macos-arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
         with:
-          go-version: "1.21"
+          go-version: "1.26.10"
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+          components: llvm-tools
       - name: Install cbindgen
-        run: cargo install cbindgen --locked
+        run: cargo install cbindgen --version "${CBINDGEN_VERSION}" --locked
       - name: Sync Go binding artifacts
         run: make go-bindings-sync
       - name: Build Go bindings
         run: cd bindings/go/ipcprims && go build ./...
       - name: Lint Go bindings
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a  # v9.3.0
         with:
-          version: v1.61
+          version: v2.15.0
           working-directory: bindings/go/ipcprims
           args: ./...
       - name: Test Go bindings
@@ -296,19 +344,21 @@ jobs:
       matrix:
         include:
           - target: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-24.04  # pin:runner=linux-x64
           - target: darwin-arm64
-            os: macos-latest
+            os: macos-15  # pin:runner=macos-arm64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
         with:
-          node-version: "20"
+          node-version: "22.23.4"
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Build NAPI crate
         run: cargo build -p ipcprims-napi
       - name: Install TS dependencies
@@ -321,44 +371,58 @@ jobs:
         run: cd bindings/typescript && npm run typecheck
   license-check:
     name: License & Dependency Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
+    container:
+      image: ghcr.io/fulmenhq/goneat-tools-runner-glibc:v0.5.17@sha256:4158bc8fd7af37c6cba5a8d88529e05528a83db89a2f51217a2f1576a45e87d6
+      options: --user root
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --locked
+      - name: Report Goneat version
+        run: goneat version
       - name: License check
         run: cargo deny check licenses
       - name: Advisory check
         run: cargo deny check advisories
+      - name: Dependency assessment
+        env:
+          GOFLAGS: -buildvcs=false
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          goneat assess --categories dependencies --check --fail-on high
   security-audit:
     name: Security Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        run: cargo install cargo-audit --version "${CARGO_AUDIT_VERSION}" --locked
       - name: Security audit
         run: cargo audit
-        continue-on-error: true  # Advisory-only, non-blocking for now
   version-check:
     name: Version Consistency
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Check version consistency
         run: ./scripts/check-version.sh
   planning-hygiene:
     name: Planning Hygiene
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Check no tracked planning-plane references
         run: bash scripts/check-planning-hygiene.sh
+      - name: Check npm trusted-publishing prerequisites
+        run: ./scripts/check-npm-publish-prereqs.sh

@@ -15,18 +15,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-          - os: macos-latest
-          - os: windows-latest
+          - os: ubuntu-24.04  # pin:runner=linux-x64
+          - os: macos-15  # pin:runner=macos-arm64
+          - os: windows-2025  # pin:runner=windows-x64
     steps:
-      - uses: actions/checkout@v7
-      - name: Install Rust 1.88.0
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          toolchain: 1.88.0
+          persist-credentials: false
+      - name: Install Rust 1.88.0
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.88.0"  # pin:rust=msrv
       # Keep MSRV focused: exercise async+schema on core crates but do not enable `ipcprims`' `cli`
       # feature. The CLI is covered by normal CI.
       - name: Build (MSRV, core crates)
+        shell: bash
         run: |
           cargo build -p ipcprims-transport --features async --all-targets
           cargo build -p ipcprims-frame --features async --all-targets
@@ -35,6 +38,7 @@ jobs:
           cargo build -p ipcprims-ffi --all-targets
           cargo build -p ipcprims --no-default-features --features peer,schema,async --all-targets
       - name: Test (MSRV, core crates)
+        shell: bash
         run: |
           cargo test -p ipcprims-transport --features async --all-targets
           cargo test -p ipcprims-frame --features async --all-targets
