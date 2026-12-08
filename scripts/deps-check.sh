@@ -163,8 +163,18 @@ fi
 # Go modules: neither the root placeholder go.mod nor the legacy nested cgo
 # module (bindings/go/ipcprims/go.mod) may have require or replace directives.
 for gomod in go.mod bindings/go/ipcprims/go.mod; do
-	if grep -nE '^[[:space:]]*(require|replace)\b' "$gomod"; then
+	if [ ! -f "$gomod" ] || [ ! -r "$gomod" ]; then
+		echo "deps-check: ${gomod} is missing or unreadable" >&2
+		fail=1
+		continue
+	fi
+	rc=0
+	grep -nE '^[[:space:]]*(require|replace)\b' "$gomod" || rc=$?
+	if [ "$rc" -eq 0 ]; then
 		echo "deps-check: ${gomod} must have no require or replace directives" >&2
+		fail=1
+	elif [ "$rc" -ne 1 ]; then
+		echo "deps-check: failed to inspect ${gomod} (grep exited ${rc})" >&2
 		fail=1
 	fi
 done

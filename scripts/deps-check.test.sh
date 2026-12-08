@@ -253,6 +253,16 @@ for gomod in go.mod bindings/go/ipcprims/go.mod; do
 		exit 1
 	}
 	cp "$scratch/gomod.orig" "$scratch/$gomod"
+	rm "$scratch/$gomod"
+	if check; then
+		echo "error: accepted missing $gomod" >&2
+		exit 1
+	fi
+	grep -q "${gomod} is missing or unreadable" "$scratch/out" || {
+		cat "$scratch/out" >&2
+		exit 1
+	}
+	cp "$scratch/gomod.orig" "$scratch/$gomod"
 done
 
 check || {

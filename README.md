@@ -257,12 +257,12 @@ C-ABI bindings scaffold for peer-level APIs, enabling Go/TypeScript/Python bindi
 
 ### Language Bindings
 
-| Language   | Status  | Distribution                                      | Notes                                                          |
-| ---------- | ------- | ------------------------------------------------- | -------------------------------------------------------------- |
-| Rust       | shipped | `ipcprims` (workspace crates)                     | Core implementation (sync + Tokio async)                       |
-| Go         | shipped | `github.com/3leaps/ipcprims/bindings/go/ipcprims` | cgo bindings over `ipcprims-ffi` (nested module)               |
-| TypeScript | shipped | `@3leaps/ipcprims` (+ 5 platform packages, npm)   | Generated Node-API (`napi-rs`) bindings from the Rust core     |
-| Python     | planned | `ipcprims` (PyPI)                                 | Planned `PyO3`/`maturin` bindings generated from the Rust core |
+| Language   | Status  | Distribution                                           | Notes                                                          |
+| ---------- | ------- | ------------------------------------------------------ | -------------------------------------------------------------- |
+| Rust       | shipped | `ipcprims` (tagged Git workspace; `crates.io` planned) | Core implementation (sync + Tokio async)                       |
+| Go         | shipped | `github.com/3leaps/ipcprims/bindings/go/ipcprims`      | cgo bindings over `ipcprims-ffi` (nested module)               |
+| TypeScript | shipped | `@3leaps/ipcprims` (+ 5 platform packages, npm)        | Generated Node-API (`napi-rs`) bindings from the Rust core     |
+| Python     | planned | `ipcprims` (PyPI)                                      | Planned `PyO3`/`maturin` bindings generated from the Rust core |
 
 A pure-Go implementation is planned and will move `ipcprims` to Profile B.
 
