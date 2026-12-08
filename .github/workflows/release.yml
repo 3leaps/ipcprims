@@ -155,6 +155,7 @@ jobs:
           set -euo pipefail
           glibc="${{ matrix.glibc }}"
           target="${{ matrix.target }}"
+          export IPCPRIMS_BUILD_TARGET="$target"
           if [ -n "$glibc" ]; then
             cargo zigbuild --release --target "${target}.${glibc}" -p ipcprims --features cli
           else
@@ -295,8 +296,10 @@ jobs:
       - name: Build CLI (both targets)
         run: |
           set -euo pipefail
-          cargo build --release --target x86_64-apple-darwin -p ipcprims --features cli
-          cargo build --release --target aarch64-apple-darwin -p ipcprims --features cli
+          IPCPRIMS_BUILD_TARGET="x86_64-apple-darwin" \
+            cargo build --release --target x86_64-apple-darwin -p ipcprims --features cli
+          IPCPRIMS_BUILD_TARGET="aarch64-apple-darwin" \
+            cargo build --release --target aarch64-apple-darwin -p ipcprims --features cli
       - name: Build FFI (both targets)
         run: |
           set -euo pipefail
@@ -385,6 +388,8 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - name: Build CLI
         shell: pwsh
+        env:
+          IPCPRIMS_BUILD_TARGET: x86_64-pc-windows-msvc
         run: cargo build --release --target x86_64-pc-windows-msvc -p ipcprims --features cli
       - name: Package CLI
         shell: pwsh
@@ -418,6 +423,8 @@ jobs:
           targets: aarch64-pc-windows-msvc
       - name: Build CLI
         shell: pwsh
+        env:
+          IPCPRIMS_BUILD_TARGET: aarch64-pc-windows-msvc
         run: cargo build --release --target aarch64-pc-windows-msvc -p ipcprims --features cli
       - name: Package CLI
         shell: pwsh
