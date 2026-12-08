@@ -1,11 +1,10 @@
 # yamlfmt configuration for ipcprims
 # Aligned with FulmenHQ org standards
-
 formatter:
   type: basic
   indent: 2
   line_ending: lf
-
+  pad_line_comments: 2
 # Exclude patterns
 exclude:
   - node_modules

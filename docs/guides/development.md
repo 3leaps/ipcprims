@@ -4,13 +4,14 @@ This guide covers getting ipcprims building and tested locally. Pick your platfo
 
 The core toolchain requirements are:
 
-- **Rust** stable (1.88+)
-- **Go** 1.21+ (for Go bindings)
+- **Rust** stable (1.88+, with `llvm-tools` component via `rustup component add llvm-tools`)
+- **Go** 1.26+ (for Go bindings)
 - **Node.js** 20+ (for TypeScript bindings)
+- **Python** 3.9+ (for CI pin and static-archive verification scripts)
 - **goneat** (formatting and lint orchestration)
 - **sfetch** (secure downloader, used by `make bootstrap`)
 
-Once prerequisites are in place, bootstrap installs the remaining Rust dev tools:
+Once prerequisites are in place, bootstrap installs `sfetch`, `goneat`, `llvm-tools`, and the remaining Rust dev tools:
 
 ```sh
 make bootstrap
@@ -89,10 +90,10 @@ brew install node
 
 ```sh
 # sfetch (trust anchor — installs to ~/.local/bin by default)
-curl -fsSL https://github.com/3leaps/sfetch/releases/latest/download/install-sfetch.sh | bash
+curl -fsSL https://github.com/3leaps/sfetch/releases/download/v0.4.11/install-sfetch.sh | bash -s -- --tag v0.4.11 --yes
 
 # goneat (via sfetch)
-sfetch --repo fulmenhq/goneat --tag v0.5.1
+sfetch --repo fulmenhq/goneat --tag v0.6.5
 ```
 
 ### Bootstrap
@@ -148,7 +149,7 @@ committing and `make prepush` before pushing.
 
 | Binding            | Target                 | Extra requirement         |
 | ------------------ | ---------------------- | ------------------------- |
-| Go                 | `bindings/go/ipcprims` | Go 1.21+                  |
+| Go                 | `bindings/go/ipcprims` | Go 1.26+                  |
 | TypeScript (N-API) | `bindings/typescript`  | Node 20+, `make ts-build` |
 
 Sync the FFI artifacts before building bindings:

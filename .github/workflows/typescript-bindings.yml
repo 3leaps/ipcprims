@@ -11,18 +11,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04  # pin:runner=linux-x64
           - os: ubuntu-latest-arm64-s
-          - os: macos-14
-          - os: windows-latest
+          - os: macos-15  # pin:runner=macos-arm64
+          - os: windows-2025  # pin:runner=windows-x64
     steps:
-      - uses: actions/checkout@v7
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          node-version: '20'
+          persist-credentials: false
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        with:
+          node-version: "22.23.4"
       - name: Install Node dependencies
         working-directory: bindings/typescript
         run: npm install
@@ -31,24 +35,42 @@ jobs:
         run: npm test
   test-musl:
     name: Test (linux-musl, alpine)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pin:runner=linux-x64
     container:
-      image: node:20-alpine
+      image: node:22.23.4-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install build dependencies
         shell: sh
         run: |
           set -eu
           apk add --no-cache bash curl build-base python3 git
-      - name: Install Rust (rustup)
+      - name: Install Rust (rustup-init pinned)
         shell: bash
+        env:
+          RUSTUP_VERSION: "1.28.2"
+          RUSTUP_INIT_SHA256: "e6599a1c7be58a2d8eaca66a80e0dc006d87bbcf780a58b7343d6e14c1605cb2"
+          RUST_TOOLCHAIN: "1.88.0"  # pin:rust=msrv
         run: |
           set -euo pipefail
-          curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain 1.88.0
+          tmp_dir="$(mktemp -d)"
+          trap 'rm -rf "$tmp_dir"' EXIT
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-musl/rustup-init" \
+            -o "${tmp_dir}/rustup-init"
+          printf '%s  %s\n' "$RUSTUP_INIT_SHA256" "${tmp_dir}/rustup-init" | sha256sum -c -
+          chmod +x "${tmp_dir}/rustup-init"
+          "${tmp_dir}/rustup-init" -y --no-modify-path --profile minimal --default-toolchain "$RUST_TOOLCHAIN"
           . "$HOME/.cargo/env"
-          rustc -V
+          actual_rustc="$(rustc --version)"
+          echo "$actual_rustc"
           cargo -V
+          if [[ "$actual_rustc" != "rustc ${RUST_TOOLCHAIN} "* ]]; then
+            echo "error: expected rustc ${RUST_TOOLCHAIN}, got: ${actual_rustc}" >&2
+            exit 1
+          fi
       - name: Install Node dependencies
         working-directory: bindings/typescript
         shell: bash

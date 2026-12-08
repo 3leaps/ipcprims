@@ -4,18 +4,30 @@
 # This file is the SINGLE SOURCE OF TRUTH for tools configuration.
 # There are NO hidden defaults or runtime merging.
 #
-# Edit this file to:
-# - Add/remove tools
-# - Change tool detection commands
-# - Modify installer priorities
-# - Define custom scopes
-#
-# Validate changes with: goneat doctor tools validate
+# Validate changes with:
+#   goneat doctor tools --config .goneat/tools.yaml --validate-config
 # See schema: schemas/tools/tools.v1.0.0.json
 scopes:
+  # make bootstrap installs only this scope: exact pins via go install or a
+  # reviewed cargo command, never a package manager.
+  bootstrap:
+    description: Exact-pinned tools installed by make bootstrap (go install or cargo install only)
+    tools:
+      - checkmake
+      - yamlfmt
+      - actionlint
+      - gitleaks
+      - cargo-deny
+      - cargo-audit
+      - cargo-edit
+      - cargo-nextest
+      - cbindgen
   all:
     description: All tools from all scopes
     tools:
+      # Trust anchor & DX
+      - sfetch
+      - goneat
       # Foundation
       - checkmake
       - ripgrep
@@ -35,7 +47,6 @@ scopes:
       - go
       - uv
       - bun
-      - tsc
       # Security
       - gitleaks
       - syft
@@ -45,6 +56,8 @@ scopes:
   foundation:
     description: Core foundation tools required for goneat and basic AI agent operation
     tools:
+      - sfetch
+      - goneat
       - checkmake
       - ripgrep
       - jq
@@ -67,7 +80,6 @@ scopes:
       - go
       - uv
       - bun
-      - tsc
   security:
     description: Security scanning tools
     tools:
@@ -85,6 +97,45 @@ scopes:
       - act
 tools:
   # ==========================================================================
+  # Trust Anchor & DX Orchestrator
+  # ==========================================================================
+  sfetch:
+    name: sfetch
+    description: Minimal, auditable release asset fetcher (bootstrap trust anchor)
+    kind: system
+    detect_command: sfetch --version
+    platforms:
+      - darwin
+      - linux
+      - windows
+    installer_priority:
+      all:
+        - manual
+    install_commands:
+      manual: |
+        curl -fsSL https://github.com/3leaps/sfetch/releases/download/v0.4.11/install-sfetch.sh \
+          | bash -s -- --tag v0.4.11 --yes
+    version_scheme: semver
+    minimum_version: 0.4.11
+    recommended_version: 0.4.11
+  goneat:
+    name: goneat
+    description: Formatting, linting, hooks, and developer tooling orchestrator
+    kind: system
+    detect_command: goneat version
+    platforms:
+      - darwin
+      - linux
+      - windows
+    installer_priority:
+      all:
+        - manual
+    install_commands:
+      manual: sfetch --repo fulmenhq/goneat --tag v0.6.5
+    version_scheme: semver
+    minimum_version: 0.6.5
+    recommended_version: 0.6.5
+  # ==========================================================================
   # Foundation Tools
   # ==========================================================================
   checkmake:
@@ -92,7 +143,9 @@ tools:
     description: Makefile linter
     kind: go
     detect_command: checkmake -v
-    install_package: github.com/mrtazz/checkmake/cmd/checkmake@latest
+    install_package: github.com/mrtazz/checkmake/cmd/checkmake@v0.3.2
+    recommended_version: 0.3.2
+    version_scheme: semver
     version_args:
       - -v
     check_args:
@@ -134,6 +187,8 @@ tools:
       windows:
         - scoop
         - winget
+    version_scheme: semver
+    minimum_version: 1.7.0
   yq:
     name: yq
     description: YAML processor
@@ -156,7 +211,9 @@ tools:
     description: YAML formatter
     kind: go
     detect_command: yamlfmt --version
-    install_package: github.com/google/yamlfmt/cmd/yamlfmt@latest
+    install_package: github.com/google/yamlfmt/cmd/yamlfmt@v0.21.0
+    recommended_version: 0.21.0
+    version_scheme: semver
     version_args:
       - --version
     check_args:
@@ -196,7 +253,9 @@ tools:
     description: GitHub Actions workflow linter
     kind: go
     detect_command: actionlint -version
-    install_package: github.com/rhysd/actionlint/cmd/actionlint@latest
+    install_package: github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+    recommended_version: 1.7.12
+    version_scheme: semver
     version_args:
       - -version
     check_args:
@@ -207,76 +266,113 @@ tools:
   # ==========================================================================
   # Rust Tools
   # ==========================================================================
+  # Declared as kind: system with a manual cargo command so detection uses
+  # detect_command and installs keep --locked and an exact --version pin.
   cargo-deny:
     name: cargo-deny
     description: Cargo plugin for license and advisory checks
-    kind: cargo
+    kind: system
     detect_command: cargo-deny --version
-    version_args:
-      - --version
-    check_args:
-      - --help
+    platforms:
+      - darwin
+      - linux
+      - windows
     installer_priority:
-      all:
-        - cargo-install
+      darwin:
+        - manual
+      linux:
+        - manual
+      windows:
+        - manual
     install_commands:
-      cargo-install: cargo install cargo-deny --locked
+      manual: cargo install cargo-deny --locked --version 0.20.2
+    cooling:
+      enabled: true
+      alert_only: true
   cargo-audit:
     name: cargo-audit
     description: Cargo plugin for security vulnerability auditing
-    kind: cargo
+    kind: system
     detect_command: cargo-audit --version
-    version_args:
-      - --version
-    check_args:
-      - --help
+    platforms:
+      - darwin
+      - linux
+      - windows
     installer_priority:
-      all:
-        - cargo-install
+      darwin:
+        - manual
+      linux:
+        - manual
+      windows:
+        - manual
     install_commands:
-      cargo-install: cargo install cargo-audit --locked
+      manual: cargo install cargo-audit --locked --version 0.22.2
+    cooling:
+      enabled: true
+      alert_only: true
   cargo-edit:
     name: cargo-edit
     description: Cargo plugin for version management (cargo set-version)
-    kind: cargo
-    detect_command: cargo set-version -V
-    version_args:
-      - -V
-    check_args:
-      - --help
+    kind: system
+    detect_command: cargo-set-version set-version -V
+    platforms:
+      - darwin
+      - linux
+      - windows
     installer_priority:
-      all:
-        - cargo-install
+      darwin:
+        - manual
+      linux:
+        - manual
+      windows:
+        - manual
     install_commands:
-      cargo-install: cargo install cargo-edit --locked
+      manual: cargo install cargo-edit --locked --version 0.13.8
+    cooling:
+      enabled: true
+      alert_only: true
   cargo-nextest:
     name: cargo-nextest
     description: Next-generation Cargo test runner (faster, better output)
-    kind: cargo
+    kind: system
     detect_command: cargo-nextest --version
-    version_args:
-      - --version
-    check_args:
-      - --help
+    platforms:
+      - darwin
+      - linux
+      - windows
     installer_priority:
-      all:
-        - cargo-install
+      darwin:
+        - manual
+      linux:
+        - manual
+      windows:
+        - manual
     install_commands:
-      cargo-install: cargo install cargo-nextest --locked
+      manual: cargo install cargo-nextest --locked --version 0.9.128
+    cooling:
+      enabled: true
+      alert_only: true
   cbindgen:
     name: cbindgen
     description: Generate C headers from Rust FFI code
-    kind: cargo
+    kind: system
     detect_command: cbindgen --version
-    version_args:
-      - --version
-    check_args:
-      - --help
+    platforms:
+      - darwin
+      - linux
+      - windows
     installer_priority:
-      all:
-        - cargo-install
+      darwin:
+        - manual
+      linux:
+        - manual
+      windows:
+        - manual
     install_commands:
-      cargo-install: cargo install cbindgen --locked
+      manual: cargo install cbindgen --locked --version 0.29.2
+    cooling:
+      enabled: true
+      alert_only: true
   # ==========================================================================
   # Language Toolchains (for bindings)
   # ==========================================================================
@@ -298,8 +394,8 @@ tools:
         - scoop
         - winget
     version_scheme: semver
-    minimum_version: 1.21.0
-    recommended_version: 1.23.0
+    minimum_version: 1.26.0
+    recommended_version: 1.26.10
   uv:
     name: uv
     description: Fast Python package installer - required for Python bindings
@@ -316,6 +412,8 @@ tools:
         - brew
       windows:
         - scoop
+    version_scheme: semver
+    minimum_version: 0.5.0
   bun:
     name: bun
     description: Fast JavaScript runtime - required for TypeScript bindings
@@ -329,11 +427,9 @@ tools:
       darwin:
         - brew
       linux:
-        - manual
+        - brew
       windows:
         - scoop
-    install_commands:
-      manual: curl -fsSL https://bun.sh/install | bash
   # ==========================================================================
   # Security Tools
   # ==========================================================================
@@ -342,7 +438,9 @@ tools:
     description: Git secrets scanner
     kind: go
     detect_command: gitleaks version
-    install_package: github.com/zricethezav/gitleaks/v8@latest
+    install_package: github.com/zricethezav/gitleaks/v8@v8.30.1
+    recommended_version: 8.30.1
+    version_scheme: semver
     version_args:
       - version
     check_args:
@@ -409,22 +507,3 @@ tools:
         - brew
       windows:
         - scoop
-  # ==========================================================================
-  # TypeScript Tools
-  # ==========================================================================
-  tsc:
-    name: tsc
-    description: TypeScript compiler - used for type checking TypeScript bindings
-    kind: node
-    detect_command: tsc --version
-    version_args:
-      - --version
-    check_args:
-      - --help
-    installer_priority:
-      all:
-        - npm
-        - bun
-    install_commands:
-      npm: npm install -g typescript
-      bun: bun install -g typescript
