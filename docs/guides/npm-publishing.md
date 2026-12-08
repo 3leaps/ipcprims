@@ -56,6 +56,7 @@ do
     --file registry-publish.yml \
     --repo 3leaps/ipcprims \
     --env publish-npm \
+    --allow-publish \
     -y
 done
 ```

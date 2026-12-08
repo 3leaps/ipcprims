@@ -14,7 +14,7 @@
 ".github/workflows/typescript-napi-prebuilds.yml" = "cb8247fd043b944df8d042ee44cb981ff350e5b9d1bf81c951452404c86c8003"
 
 [delegated_scripts]
-"Makefile" = "f4b345d8889388122c9dff9abca87b96bba6f5d33f82b898518ecfcec0235138"
+"Makefile" = "754928a8e70b326e5e9d8ffa431af3a863f691f66f542291a0a21a5e13765bf4"
 "VERSION" = "e959f750e92dbb7614ae28ac96f0a37272caed81d8bbb758791af7bfbb6106a0"
 "bindings/typescript/package.json" = "0d6aeaef07918677b502f3b646e5dde2a7556287ee71400298f56f50528769df"
 "bindings/typescript/scripts/augment-types.mjs" = "83f3f02d6c3b6b5750d375477d784696537866232d0c6db7c4b6dda5917304e5"
@@ -24,8 +24,8 @@
 "bindings/typescript/scripts/set-platform-packages.js" = "80e10d056a93055c25c6ab28205e37d446c64db0930af957d2e6f8b84387cbdb"
 "bindings/typescript/scripts/verify-platform-packages.js" = "faa3155e3ed924e8bf232c3f91cb53baa465ec5c58ea11e435673ee1c78f0d56"
 "scripts/check-ci-pins.py" = "98789ad5048d770bd9ba1d01f8da38407ebf81cbb9d3228e8e24cb2fa3076201"
-"scripts/check-npm-trust.mjs" = "881b258cbdd32562122c3debdb3353c2e8d780af15ba2949ce88153e2c6a5ad7"
-"scripts/check-npm-trust.test.mjs" = "431eb104902d84f15746ec1e1388b25acbcbd2e8124075c269a952d8da9f3c06"
+"scripts/check-npm-trust.mjs" = "32913d78244df2bbf4b69441909eefc5318c6bf3dad5a1dd18ae8af7bceab09b"
+"scripts/check-npm-trust.test.mjs" = "9d004a4b5969a448e7ad205fe8d7d714092d01a3eb62e0c9cf6bfadf3ff0b14c"
 "scripts/check-npm-trusted-publish-runtime.sh" = "f34963b46c52133cca913c22a907aea158a77e7c2e2bf26b2b58942f52be8d57"
 "scripts/check-planning-hygiene.sh" = "08d918c75ab45980ff41f95e07889d01c9354b8ebf6e536cb3ad167044951ac1"
 "scripts/ci-extract-yamlprims.py" = "4df9843989fb4d037bb8eb2a2e7c9423958b96759fd9e3a0eacb8d6859288c06"

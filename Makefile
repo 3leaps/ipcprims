@@ -536,9 +536,9 @@ go-bindings-sync: build-ffi ## Sync FFI header + static lib into Go bindings
 	bash scripts/strip-ffi-bitcode.sh "$(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)/libipcprims_ffi.a" && \
 	echo "[ok] Synced Go binding artifacts from $$static_lib into $(GO_BINDINGS_DIR)"
 
-go-bindings-download: ## Download prebuilt Go FFI archives/header from a completed go-bindings.yml run (RUN_ID=<id>)
+go-bindings-download: ## Download prebuilt Go FFI archives/header from a completed go-bindings.yml run (RUN_ID=<id>, optional COMMIT=<sha>)
 	@test -n "$(RUN_ID)" || { echo "error: RUN_ID=<go-bindings.yml run id> is required" >&2; exit 1; }
-	@./scripts/sync-go-prebuilt-artifacts.sh "$(RUN_ID)"
+	@./scripts/sync-go-prebuilt-artifacts.sh "$(RUN_ID)" $(if $(COMMIT),--commit "$(COMMIT)")
 
 go-build: go-bindings-sync ## Build Go bindings
 	@echo "Building Go bindings..."

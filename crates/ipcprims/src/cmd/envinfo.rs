@@ -64,25 +64,56 @@ pub fn run(_args: EnvinfoArgs, format: OutputFormat) -> CliResult<i32> {
 }
 
 fn target_triple() -> String {
-    let abi_linux = if cfg!(target_env = "musl") {
-        "musl"
+    if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
+        "aarch64-apple-darwin".to_string()
+    } else if cfg!(all(target_arch = "x86_64", target_os = "macos")) {
+        "x86_64-apple-darwin".to_string()
+    } else if cfg!(all(
+        target_arch = "aarch64",
+        target_os = "linux",
+        target_env = "gnu"
+    )) {
+        "aarch64-unknown-linux-gnu".to_string()
+    } else if cfg!(all(
+        target_arch = "aarch64",
+        target_os = "linux",
+        target_env = "musl"
+    )) {
+        "aarch64-unknown-linux-musl".to_string()
+    } else if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_pointer_width = "64",
+        target_env = "gnu"
+    )) {
+        "x86_64-unknown-linux-gnu".to_string()
+    } else if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_pointer_width = "64",
+        target_env = "musl"
+    )) {
+        "x86_64-unknown-linux-musl".to_string()
+    } else if cfg!(all(
+        target_arch = "aarch64",
+        target_os = "windows",
+        target_env = "msvc"
+    )) {
+        "aarch64-pc-windows-msvc".to_string()
+    } else if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "windows",
+        target_env = "msvc"
+    )) {
+        "x86_64-pc-windows-msvc".to_string()
+    } else if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "windows",
+        target_env = "gnu"
+    )) {
+        "x86_64-pc-windows-gnu".to_string()
     } else {
-        "gnu"
-    };
-    let abi_windows = if cfg!(target_env = "gnu") {
-        "gnu"
-    } else {
-        "msvc"
-    };
-
-    match (std::env::consts::ARCH, std::env::consts::OS) {
-        ("aarch64", "macos") => "aarch64-apple-darwin".to_string(),
-        ("x86_64", "macos") => "x86_64-apple-darwin".to_string(),
-        ("aarch64", "linux") => format!("aarch64-unknown-linux-{abi_linux}"),
-        ("x86_64", "linux") => format!("x86_64-unknown-linux-{abi_linux}"),
-        ("aarch64", "windows") => format!("aarch64-pc-windows-{abi_windows}"),
-        ("x86_64", "windows") => format!("x86_64-pc-windows-{abi_windows}"),
-        (arch, os) => format!("{arch}-unknown-{os}"),
+        "unknown".to_string()
     }
 }
 
