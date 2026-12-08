@@ -255,6 +255,17 @@ High-level peer connection management with handshake, health tracking, and reque
 C-ABI bindings scaffold for peer-level APIs, enabling Go/TypeScript/Python bindings to link against
 `cdylib`/`staticlib` artifacts.
 
+### Language Bindings
+
+| Language   | Status  | Distribution                                      | Notes                                                          |
+| ---------- | ------- | ------------------------------------------------- | -------------------------------------------------------------- |
+| Rust       | shipped | `ipcprims` (workspace crates)                     | Core implementation (sync + Tokio async)                       |
+| Go         | shipped | `github.com/3leaps/ipcprims/bindings/go/ipcprims` | cgo bindings over `ipcprims-ffi` (nested module)               |
+| TypeScript | shipped | `@3leaps/ipcprims` (+ 5 platform packages, npm)   | Generated Node-API (`napi-rs`) bindings from the Rust core     |
+| Python     | planned | `ipcprims` (PyPI)                                 | Planned `PyO3`/`maturin` bindings generated from the Rust core |
+
+A pure-Go implementation is planned and will move `ipcprims` to Profile B.
+
 ### Go bindings
 
 Go bindings are provided in-module at `bindings/go/ipcprims` with cgo linkage to `ipcprims-ffi`.
