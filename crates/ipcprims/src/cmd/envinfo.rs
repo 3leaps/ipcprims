@@ -64,57 +64,11 @@ pub fn run(_args: EnvinfoArgs, format: OutputFormat) -> CliResult<i32> {
 }
 
 fn target_triple() -> String {
-    if cfg!(all(target_arch = "aarch64", target_os = "macos")) {
-        "aarch64-apple-darwin".to_string()
-    } else if cfg!(all(target_arch = "x86_64", target_os = "macos")) {
-        "x86_64-apple-darwin".to_string()
-    } else if cfg!(all(
-        target_arch = "aarch64",
-        target_os = "linux",
-        target_env = "gnu"
-    )) {
-        "aarch64-unknown-linux-gnu".to_string()
-    } else if cfg!(all(
-        target_arch = "aarch64",
-        target_os = "linux",
-        target_env = "musl"
-    )) {
-        "aarch64-unknown-linux-musl".to_string()
-    } else if cfg!(all(
-        target_arch = "x86_64",
-        target_os = "linux",
-        target_pointer_width = "64",
-        target_env = "gnu"
-    )) {
-        "x86_64-unknown-linux-gnu".to_string()
-    } else if cfg!(all(
-        target_arch = "x86_64",
-        target_os = "linux",
-        target_pointer_width = "64",
-        target_env = "musl"
-    )) {
-        "x86_64-unknown-linux-musl".to_string()
-    } else if cfg!(all(
-        target_arch = "aarch64",
-        target_os = "windows",
-        target_env = "msvc"
-    )) {
-        "aarch64-pc-windows-msvc".to_string()
-    } else if cfg!(all(
-        target_arch = "x86_64",
-        target_os = "windows",
-        target_env = "msvc"
-    )) {
-        "x86_64-pc-windows-msvc".to_string()
-    } else if cfg!(all(
-        target_arch = "x86_64",
-        target_os = "windows",
-        target_env = "gnu"
-    )) {
-        "x86_64-pc-windows-gnu".to_string()
-    } else {
-        "unknown".to_string()
-    }
+    option_env!("IPCPRIMS_BUILD_TARGET")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("unknown")
+        .to_string()
 }
 
 fn print_envinfo(output: &EnvInfoOutput, format: OutputFormat) {
@@ -190,8 +144,11 @@ mod tests {
     }
 
     #[test]
-    fn target_looks_like_triple() {
+    fn target_reports_build_triple_or_unknown() {
         let target = target_triple();
-        assert!(target.split('-').count() >= 3);
+        assert!(
+            target == "unknown" || target.split('-').count() >= 3,
+            "unexpected target value: {target}"
+        );
     }
 }
