@@ -1,0 +1,31 @@
+# The yamlprims CLI reads YAML for the workflow checkers
+# (scripts/release-workflow-pin.py, scripts/workflow-permissions.test.sh)
+# through scripts/yaml_json.py. It is a host tool for CI and release
+# validation only: nothing built or shipped from this repository depends on
+# it.
+#
+# minimum: the oldest yamlprims the checkers accept (scripts/yaml_json.py,
+# .goneat/tools.yaml).
+minimum 0.1.0
+#
+# CI download (scripts/ci-install-yamlprims.sh): the release, then one line
+# per runner archive, "<sha256>  <archive>", each digest as listed in that
+# release's SHA256SUMS (signed with the 3 Leaps release minisign key,
+# docs/security/ipcprims-minisign.pub).
+# https://github.com/3leaps/yamlprims/releases/tag/v0.3.1
+release 0.3.1
+b3a5be62ad37d95db37c4d845146532e5b094145ec0d625768ca9d0d6fd218fc  yamlprims-0.3.1-darwin-arm64.tar.gz
+8730a1053d288bab449e5446212c718731e5408eaaf0235475faa49c2eb81bc2  yamlprims-0.3.1-linux-amd64.tar.gz
+7efeb350c0d443171796f952056bf16e36876492730e2d19190c9d3386ef207e  yamlprims-0.3.1-linux-arm64.tar.gz
+0a99572cdb8d543d92e53f640316a897224462fbe9455a243c88cd179fd655eb  yamlprims-0.3.1-windows-amd64.zip
+4bb49a4fc6cb947f094c78dcaf10f80e6f7e83c7268ee958d623cc2a3d20158e  yamlprims-0.3.1-windows-arm64.zip
+#
+# The trust anchor for the binary itself: the SHA-256 of the executable in
+# each archive above (yamlprims, or yamlprims.exe in the zips). The checkers
+# copy the file named by IPCPRIMS_YAMLPRIMS_BIN and run the copy only if its
+# digest is listed here for a platform the host runs.
+binary darwin-arm64 6764bedb26711dea479adfeeaf1334301c2fe2b8265599b5bfa7a075ca191bc4
+binary linux-amd64 8abc3b267b5fb31820c997bfc38380ab9770be2a406e4171ac4e48e2495e38c7
+binary linux-arm64 6d2d9b9be44669f41d227e47d5f476a85025f01179c6896f174ba3e8f266be20
+binary windows-amd64 0741740743dc574134d496b30fb3231751735fac46f7631d3d22bd335fe49276
+binary windows-arm64 f66a80550aed681b0d2a8d616b61933ab2114154092ef5ff37a9ad0f2fd8553b

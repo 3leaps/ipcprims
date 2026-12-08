@@ -116,9 +116,9 @@ class CheckCiPinsTests(unittest.TestCase):
     ) -> None:
         td, root = self._make_repo()
         try:
-            sh = root / "scripts/check-version.sh"
+            sh = root / "scripts/version-pack.mjs"
             sh.write_text(
-                sh.read_text(encoding="utf-8") + "\n# unblessed\n",
+                sh.read_text(encoding="utf-8") + "\n// unblessed\n",
                 encoding="utf-8",
             )
             self._assert_check_fails(root, "unreviewed delegated file modification")

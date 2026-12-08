@@ -1,434 +1,204 @@
 # Release Checklist
 
-This document walks maintainers through the build/sign/upload flow for each ipcprims release.
+This document walks maintainers through the build, sign, and publish ceremony for each `ipcprims` release. CI workflows hold read-only repository permissions (`contents: read`) and never create, edit, or publish GitHub releases; the maintainer verifies, signs, creates the draft, and promotes the immutable release locally.
 
 ## Prerequisites
 
-- GPG and minisign installed
-- Signing keys configured (shared 3leaps release signing keys)
-- Environment variables set (see step 2 below)
-- `gh` CLI authenticated with push access
+- GPG and minisign installed (`make doctor` / `make doctor-release` verifies host tool minimums)
+- Signing keys configured (`docs/security/README.md`)
+- `gh` CLI authenticated against `github.com`
+- `limensafe` installed and `LIMENSAFE_CATALOG_PATH` exported to an external catalog file outside the repository (the PR final and release preflight gates require it; `make surface-scan` skips when unset)
+- Pinned `yamlprims` CLI matching `config/yamlprims-cli.txt`, exported via `IPCPRIMS_YAMLPRIMS_BIN` (absolute path; no `PATH` fallback). Post-tag targets run from the detached tag checkout, so the binary must match the **tag's** `config/yamlprims-cli.txt`
+- Pinned `decernor` CLI (`>= 0.1.8`) exported via `IPCPRIMS_DECERNOR_BIN` (absolute path; no `PATH` fallback)
+- All feature PRs for this release merged to `main`
 
 ## 1. Pre-Release Preparation
 
-### Version & Documentation
+### Release Tag Environment (Once per Release Shell)
 
-- [ ] Update `VERSION` file with new semver (e.g., `0.2.0`)
-- [ ] Sync version to all manifests: `make version-sync`
-  - Syncs the `Cargo.toml` workspace, `Cargo.lock`, TypeScript package manifests, and `bindings/typescript/package-lock.json`
-  - **Do not skip**: version drift between `VERSION` and `Cargo.toml` is a hard failure in `make prepush`
-- [ ] Update `CHANGELOG.md` (move Unreleased section to new version heading)
-  - **Do not skip footer links**: add `[X.Y.Z]` compare link and re-anchor `[Unreleased]` to compare from the new tag to `HEAD`
-- [ ] Create release notes: `docs/releases/vX.Y.Z.md`
-
-### Pre-Tag Quality Gates
-
-- [ ] **Run preflight checks**: `make release-preflight`
-
-  This is the single authoritative gate. It runs, in order:
-
-  1. Working tree clean check
-  2. `make prepush` — fmt, clippy, tests, cargo-deny, **version consistency**
-  3. `make version-check` — full consistency: `VERSION`, `Cargo.toml`, TypeScript package manifests, and the TypeScript package lockfile
-  4. Release notes exist at `docs/releases/vX.Y.Z.md`
-  5. Local/remote sync (no unpushed or unpulled commits)
-
-  **Must pass before pushing or tagging.**
-
-### Commit & Push to main
-
-- [ ] Commit all changes with proper attribution:
-
-  ```bash
-  git add -A
-  git commit -m "chore: bump version to vX.Y.Z"
-  # (see AGENTS.md for full attribution trailer format)
-  ```
-
-  > **Note**: The commit message must say `vX.Y.Z` (the real version), not `vX.Y.Z-dev`.
-  > The `-dev` suffix is only meaningful in the post-release bump commit (step 4).
-
-- [ ] Push to main:
-  ```bash
-  git push origin main
-  ```
-
-### CI Verification on main (REQUIRED before tagging)
-
-**Do not tag until CI on `main` is green.** Tagging a broken commit creates an unusable release.
-
-- [ ] Monitor CI run:
-  ```bash
-  gh run list --branch main --limit 3
-  gh run watch <run-id>
-  ```
-- [ ] Confirm all jobs pass — no failures, no skipped required jobs
-- [ ] Note the annotation `Restore cache failed: go.sum not found` on Go darwin job is a known
-      non-fatal warning (the Go bindings dir is a CGo module without a `go.sum` at root)
-
-### Bindings (Pre-Tag) — required when FFI source or FFI-graph lock/deps change
-
-> **Note**: Rebuild Go prebuilts when `ipcprims-ffi` source **or** any dependency/lockfile
-> change that affects the FFI graph has landed since the last committed Go prebuilts. The
-> workflow is `--locked` against the workspace root, so a `Cargo.lock` change can change
-> the prebuilt natives even when FFI source is unchanged. It is NOT optional for v0.1.2+.
->
-> **Ordering guardrail**: merge the version/changelog/release-notes PR to `main` before
-> running the Go bindings workflow. The workflow builds from `main`; running it before the
-> version PR lands produces prebuilt Go libs with the wrong embedded version.
->
-> **Do not sign until this is complete.** Signing against a tag that has stale FFI libs means
-> Go consumers get the wrong binaries.
-
-- [ ] **Verify current libs are stale** (sanity check before running the workflow):
-
-  ```bash
-  git log --oneline bindings/go/ipcprims/lib/ bindings/go/ipcprims/include/ | head -5
-  # Last commit should match the VERSION you are releasing, not a prior version
-  ```
-
-- [ ] **Run Go bindings workflow** (builds fresh FFI libs on all platforms):
-
-  ```bash
-  VERSION=$(cat VERSION)
-  gh workflow run "Go Bindings (Prep)" -f version="${VERSION}"
-  ```
-
-  Watch progress:
-
-  ```bash
-  gh run list --workflow=go-bindings.yml --limit 3
-  gh run watch <run-id>
-  ```
-
-- [ ] **Review and merge the PR** the workflow creates:
-
-  ```bash
-  VERSION=$(cat VERSION)
-  gh pr list --search "go-bindings/v${VERSION}" --state open
-  ```
-
-  Confirm the PR actually updates libs across all platforms before merging:
-
-  - `bindings/go/ipcprims/lib/<platform>/libipcprims_ffi.a` (all platforms)
-  - `bindings/go/ipcprims/lib-shared/<platform>/` (shared libs)
-  - `bindings/go/ipcprims/include/ipcprims.h` (regenerated header)
-
-- [ ] **Wait for CI to pass on the merge commit** — this is the commit you will tag.
-
-  ```bash
-  gh run list --branch main --limit 3
-  ```
-
-- [ ] **Pull the merge commit locally**:
-
-  ```bash
-  git pull origin main
-  ```
-
-- [ ] Verify Go bindings pass locally:
-
-  ```bash
-  cd bindings/go/ipcprims && go test ./... && cd -
-  ```
-
-- [ ] Verify TypeScript bindings pass locally:
-  ```bash
-  cd bindings/typescript && npm test && npm run typecheck && cd -
-  ```
-
-### Create and Push Tags
-
-Both tags must point to the **same commit** — the Go bindings PR merge commit.
-
-- [ ] Create annotated tags:
-
-  ```bash
-  VERSION=$(cat VERSION)
-  git tag -a "v${VERSION}" -m "v${VERSION}: <brief description of release>"
-  git tag -a "bindings/go/ipcprims/v${VERSION}" -m "Go bindings v${VERSION}"
-  ```
-
-  > The Go submodule tag is required so `go get github.com/3leaps/ipcprims/bindings/go/ipcprims@v${VERSION}`
-  > resolves correctly. Without it Go module resolution fails.
-
-- [ ] Push both tags together (triggers release workflow):
-  ```bash
-  git push origin "v${VERSION}" "bindings/go/ipcprims/v${VERSION}"
-  ```
-
-### CI Verification on Tag
-
-- [ ] Wait for GitHub Actions release workflow to complete on the tag
-- [ ] Verify CI status is green: `gh run list --branch "v${VERSION}"`
-- [ ] Check release draft has expected artifacts (binaries for all platforms)
-
-### Bindings (Post-Signing) — TypeScript, run AFTER upload
-
-> **Ordering is critical**: TypeScript prebuilds and npm publish run **after** signing and
-> upload are complete. They run from the tag ref, not from main.
->
-> **Before running**: verify all six npm packages exist. OIDC trusted publishing cannot
-> create new packages — only update existing ones. If any are missing, do the manual first
-> publish first. See `docs/guides/npm-publishing.md` for the full guide.
-> The publish workflow must run with Node.js 22.14.0 or newer and npm 11.5.1 or newer;
-> `make prepush` validates the checked-in workflow prerequisites.
-> npm trusted publisher settings on **all six packages** must match the repo
-> exactly: workflow file `typescript-publish-npm.yml`, environment `publish-npm`,
-> and package `repository.url` `git+https://github.com/3leaps/ipcprims.git`.
->
-> ```bash
-> VERSION=$(cat VERSION)
-> for pkg in "@3leaps/ipcprims" "@3leaps/ipcprims-darwin-arm64" "@3leaps/ipcprims-linux-x64-gnu" \
->            "@3leaps/ipcprims-linux-x64-musl" "@3leaps/ipcprims-linux-arm64-gnu" "@3leaps/ipcprims-win32-x64-msvc"; do
->   result=$(curl -sf "https://registry.npmjs.org/${pkg}/${VERSION}" 2>/dev/null \
->     | python3 -c "import json,sys; print(json.load(sys.stdin).get('version','?'))" 2>/dev/null \
->     || echo "MISSING")
->   echo "${pkg}: ${result}"
-> done
-> make npm-publish-prereqs-check
-> ```
-
-- [ ] **TypeScript N-API prebuilds** — run on the tag ref after upload:
-
-  ```bash
-  VERSION=$(cat VERSION)
-  gh workflow run "TypeScript N-API Prebuilds" --ref "v${VERSION}"
-  gh run list --workflow=typescript-napi-prebuilds.yml --limit 3
-  ```
-
-  Wait for completion. This builds `.node` binaries and stages npm package directories.
-
-- [ ] **TypeScript npm publish** — run on the tag ref after prebuilds complete:
-  ```bash
-  VERSION=$(cat VERSION)
-  gh workflow run "TypeScript npm Publish" --ref "v${VERSION}"
-  ```
-  If any package is missing from npm, the workflow fails with `E404`. In that case,
-  follow the manual first publish steps in `docs/guides/npm-publishing.md`, then
-  re-run the workflow.
-
-## 2. Manual Signing (Local Machine)
-
-> **Note**: MFA is required for signing. Signing keys are protected by hardware token.
-> The maintainer must be physically present to complete this step.
-
-### Set Environment Variables
+Release targets that read the tag require `IPCPRIMS_RELEASE_TAG` and refuse a bare `RELEASE_TAG` from any origin (environment or command line). Set this in your release shell once `VERSION` holds the intended version:
 
 ```bash
-# Source the vars file:
-source ~/devsecops/vars/3leaps-ipcprims-cicd.sh
-
-# Or set individually:
-export IPCPRIMS_RELEASE_TAG=v$(cat VERSION)
-export IPCPRIMS_MINISIGN_KEY=/path/to/signing.key
-export IPCPRIMS_MINISIGN_PUB=/path/to/signing.pub
-export IPCPRIMS_PGP_KEY_ID="keyid!"
-export IPCPRIMS_GPG_HOMEDIR=/path/to/gpg/homedir  # optional
+unset RELEASE_TAG
+export IPCPRIMS_RELEASE_TAG="v$(cat VERSION)"
 ```
 
-### Signing Steps
+Targets that read no tag (such as `make release-plan-check`, `make release-validate-pin`, `make release-guard-provenance`, and `make release-check-npm-trust`) work with or without `IPCPRIMS_RELEASE_TAG`.
 
-1. **Clean previous release artifacts**
+### Version, Plan, and Go Prebuilt Sync (`v0.2.x`)
 
+1. Update `VERSION` with the target semver (for example `0.2.6`).
+2. Create `docs/releases/vX.Y.Z.json` declaring publish/skip dispositions for `rust`, `cli`, `ffi` (required before `0.3.0`, retired from `0.3.0` onward), `go`, and `typescript`, with `provenance_policy: "commit_footer"`.
+   - While refreshing prebuilt Go FFI archives on a prep branch, set `go.lock_phase: "pre_build"` if needed, then switch to `go.lock_phase: "resolved"` once the refreshed archives land (`make release-preflight` requires `resolved`).
+3. Synchronize authored workspace and TypeScript package coordinates:
+   ```bash
+   make version-sync
+   make release-plan-check
+   make version-check
+   ```
+4. Update `CHANGELOG.md` (including reference-style compare links at the bottom of the file) and write `docs/releases/vX.Y.Z.md`.
+5. **Pre-tag Go prebuilt FFI refresh (`v0.2.x` only; retires at `v0.3.0`)**:
+   - Dispatch `.github/workflows/go-bindings.yml` on the release-prep ref after `VERSION` is updated:
+     ```bash
+     gh workflow run go-bindings.yml --ref <branch-or-main> -f version="$(cat VERSION)"
+     ```
+   - `go-bindings.yml` runs with `contents: read` only and uploads platform FFI static/shared artifacts plus `ipcprims.h`. Once the run succeeds, stage the artifacts locally:
+     ```bash
+     make go-bindings-download RUN_ID=<go-bindings-run-id>
+     ```
+   - Set `surfaces.go.lock_phase` to `"resolved"` in `docs/releases/vX.Y.Z.json`, verify `make go-test` and `make version-check`, and commit the updated prebuilt archives and release pack with the required three-line attribution footer.
+6. Write the release-pack PR title and body to an external file outside the repository and run the final merge-readiness gate:
+   ```bash
+   IPCPRIMS_SURFACE_PR_TEXT=/path/outside/repository/pr-body.md make pr-final
+   ```
+7. Merge the release-pack PR to `main` preserving the exact three-line attribution footer at the end of the squash commit body (prefer `gh pr merge --squash --body-file <file>` so GitHub UI trailers are not appended after `Committer-of-Record: @3leapsdave`).
+
+### Repository Governance & npm Trusted Publisher Preflight (Before Tagging)
+
+Pull `main`, confirm CI is green on the merged release-pack commit, and verify commit provenance, GitHub repository rulesets/environments, and npm OIDC trusted publisher bindings **before** cutting any tag:
+
+```bash
+git checkout main
+git pull --ff-only origin main
+git log -1 --format=%B
+make release-guard-provenance
+make release-github-preflight
+make release-check-npm-trust
+make release-preflight
+```
+
+What these pre-tag gates enforce:
+
+- `make release-guard-provenance`: verifies the target commit carries a complete attribution footer (or a minisign-verified out-of-band provenance exception receipt).
+- `make release-github-preflight`: verifies `Tag Publish Protection` is active for both `refs/tags/v*` and `refs/tags/bindings/go/ipcprims/v*` (`creation`, `update`, `deletion`, `non_fast_forward`, `OrganizationAdmin` bypass only), repository `immutable_releases` is enabled, and the `publish-npm` environment requires `@3leapsdave` review (`can_admins_bypass: false`) and restricts deployments to `v*` tags.
+- `make release-check-npm-trust`: runs `npm trust list <pkg> --json` across all six npm packages (`@3leaps/ipcprims`, `@3leaps/ipcprims-darwin-arm64`, `@3leaps/ipcprims-linux-arm64-gnu`, `@3leaps/ipcprims-linux-x64-gnu`, `@3leaps/ipcprims-linux-x64-musl`, `@3leaps/ipcprims-win32-x64-msvc`) and confirms each package trusts repository `3leaps/ipcprims`, workflow `registry-publish.yml`, and environment `publish-npm`.
+- `make release-preflight`: verifies `IPCPRIMS_YAMLPRIMS_BIN`, `make workflow-pin`, clean working tree, `go.lock_phase == "resolved"`, `make prepush`, release-scope `limensafe` public-surface scan, `docs/releases/vX.Y.Z.md`, and exact `HEAD == origin/main` sync.
+
+## 2. Dual-Tag Signing Ceremony (`vX.Y.Z` + `bindings/go/ipcprims/vX.Y.Z`)
+
+Through `v0.2.x`, Go module resolution for `github.com/3leaps/ipcprims/bindings/go/ipcprims` requires the companion tag `bindings/go/ipcprims/vX.Y.Z` alongside the canonical `vX.Y.Z` tag (the companion tag retires at `v0.3.0`). Both tags are signed locally with the pinned OpenPGP signing subkey, verified with `decernor`, and pushed atomically.
+
+Export the operator ceremony environment variables (keep all keys, GPG homes, and tag-message directories outside the repository):
+
+```bash
+unset RELEASE_TAG
+export IPCPRIMS_RELEASE_TAG="v$(cat VERSION)"
+export IPCPRIMS_TAG_MESSAGE_DIR="/path/outside/repository/tag-messages/${IPCPRIMS_RELEASE_TAG}"
+export IPCPRIMS_DECERNOR_BIN="/path/outside/repository/bin/decernor"
+export IPCPRIMS_YAMLPRIMS_BIN="/path/outside/repository/bin/yamlprims"
+export IPCPRIMS_TAGGER_NAME="3 Leaps Infosec Team"
+export IPCPRIMS_TAGGER_EMAIL="infosec@3leaps.net"
+export IPCPRIMS_PGP_KEY_ID="<40-CHAR-UPPERCASE-SIGNING-SUBKEY-FINGERPRINT>!"
+export IPCPRIMS_GPG_HOMEDIR="/path/outside/repository/gnupg"
+```
+
+Run the tag ceremony in order:
+
+1. Prepare per-tag annotation templates in `IPCPRIMS_TAG_MESSAGE_DIR`:
+   ```bash
+   make release-prepare-tag-message
+   ```
+   Edit `${IPCPRIMS_TAG_MESSAGE_DIR}/vX.Y.Z.txt` (subject `Release X.Y.Z`) and `${IPCPRIMS_TAG_MESSAGE_DIR}/bindings__go__ipcprims__vX.Y.Z.txt` (subject `bindings/go/ipcprims/vX.Y.Z`), replacing placeholders with the release summary and complete attribution footer.
+2. Validate committed public signing pins and fingerprint anchors:
+   ```bash
+   make release-validate-pin
+   ```
+   _(First-time key rotation only: use `make release-export-pin` and `make release-insert-anchors` on a reviewed PR before the release pack.)_
+3. Create every required signed tag locally (rolls back automatically if any tag fails):
+   ```bash
+   make release-tag
+   ```
+4. Verify local tag signatures, tagger identity, message bytes, and common target commit:
+   ```bash
+   make release-verify-tag
+   ```
+5. Push both tags atomically to `origin` and verify the remote tag objects:
+   ```bash
+   make release-push-tag
+   make release-guard-tag-version-post
+   ```
+
+## 3. Detached Tag Checkout, Local Signing, and Immutable GitHub Release
+
+All post-tag steps **must** run from a detached checkout of the canonical release tag, never `main`:
+
+```bash
+git switch --detach "$IPCPRIMS_RELEASE_TAG"
+export IPCPRIMS_MINISIGN_KEY="/path/outside/repository/ipcprims-minisign.key"
+```
+
+1. **Wait for `.github/workflows/release.yml` to succeed on `$IPCPRIMS_RELEASE_TAG`** and record the run ID and attempt:
+   ```bash
+   make release-find-run
+   ```
+   The read-only `release.yml` run restores and verifies both signed tags, runs full CI, builds all 8 CLI archives, `ipcprims.h`, `ipcprims-ffi-X.Y.Z-libs.tar.gz`, `sbom-X.Y.Z.cdx.json`, and all 6 `@3leaps/ipcprims*` npm `.tgz` tarballs, and uploads one `release-packages-vX.Y.Z` workflow artifact (18 CI-built files).
+2. **Clean local staging and fetch the CI artifact bound to the verified tag commit**:
    ```bash
    make release-clean
+   make release-download IPCPRIMS_RELEASE_RUN_ID=<run-id> IPCPRIMS_RELEASE_RUN_ATTEMPT=<attempt>
    ```
-
-2. **Download artifacts from GitHub release**
-
+3. **Stage tagged release notes, stage committed fingerprint anchors, verify downloaded inventory, and generate `SHA256SUMS` / `SHA512SUMS`**:
    ```bash
-   make release-download
+   make release-stage
    ```
-
-3. **Generate checksum manifests**
-
-   ```bash
-   make release-checksums
-   ```
-
-   Produces: `SHA256SUMS`, `SHA512SUMS`
-
-4. **Sign checksum manifests** (minisign + PGP)
-
+4. **Sign checksum manifests (minisign + OpenPGP), stage committed public keys, and verify all signatures and public-only key exports**:
    ```bash
    make release-sign
-   ```
-
-   Produces: `.minisig` and `.asc` signatures for both checksum files
-
-5. **Export public keys**
-
-   ```bash
    make release-export-keys
-   ```
-
-   Produces: `ipcprims-minisign.pub`, `ipcprims-release-signing-key.asc`
-
-6. **Verify everything before upload**
-
-   ```bash
    make release-verify
    ```
-
-   Validates:
-
-   - Checksums match artifacts
-   - Signatures verify correctly
-   - Exported keys are public-only (no secret key material)
-
-7. **Copy release notes**
-
+5. **Create the draft GitHub release with all 30 signed assets in one atomic upload** (never overwrites or undrafts; `release-guard-uploaded` re-downloads and verifies every asset digest):
    ```bash
-   make release-notes
+   make release-create-draft
    ```
-
-   Copies `docs/releases/vX.Y.Z.md` to `dist/release/release-notes-vX.Y.Z.md`
-
-8. **Upload signed artifacts to GitHub**
-
+   _(Shortcut: `make release` runs steps 2-5 through draft creation and leaves the release unpublished.)_
+6. **Promote the verified draft to an immutable public GitHub release and stage the published release locally**:
    ```bash
-   make release-upload
+   make release-publish
+   make release-stage-published
    ```
+   Do not run `gh release edit --draft=false` directly; `make release-publish` verifies every remote draft digest before promotion and asserts `.draft == false && .immutable == true` afterwards.
 
-   > **Note:** Uses `--clobber` to overwrite existing assets. Safe to rerun.
+## 4. Ordered `crates.io` Publication (5 Library/CLI Crates)
 
-9. **Publish the release** (promotes draft → public):
+Workspace `[workspace.package]` sets `publish = false`; only the five crates listed in `config/release/publishable-crates.txt` opt in (`make release-crates-list`):
+
+1. `ipcprims-transport`
+2. `ipcprims-frame`
+3. `ipcprims-schema`
+4. `ipcprims-peer`
+5. `ipcprims`
+
+`ipcprims-ffi` and `ipcprims-napi` (`bindings/typescript`) remain `publish = false` and are never published to `crates.io`.
+
+Store a scoped `crates.io` token in a regular file outside the repository (first publication of these crate names at `v0.2.6` requires `publish-new` + `publish-update`; subsequent releases require `publish-update` only) and unset ambient Cargo token variables so the one-shot credential provider releases the token only for the verified `.crate` digest:
+
+```bash
+git switch --detach "$IPCPRIMS_RELEASE_TAG"
+unset CARGO_REGISTRY_TOKEN CARGO_REGISTRIES_CRATES_IO_TOKEN
+export IPCPRIMS_CARGO_TOKEN_FILE="/path/outside/repository/crates-io.token"
+make release-crates-dry-run
+make release-crates-publish
+```
+
+Each crate requires interactive name confirmation and waits for sparse-index visibility (verifying the indexed `.crate` SHA-256) before advancing to dependent crates. Reruns skip already-indexed crates at the target version.
+
+## 5. npm Registry Publication (OIDC Trusted Publishing, Zero Rebuild)
+
+Once the GitHub Release is published and immutable and `crates.io` publication has completed, dispatch `.github/workflows/registry-publish.yml` against `$IPCPRIMS_RELEASE_TAG`. The `stage` job downloads the minisign/PGP-verified `.tgz` tarballs directly from the immutable GitHub Release (zero TypeScript/Rust rebuild) and `publish-npm` publishes the five `@3leaps/ipcprims-*` platform packages with `--provenance` before `@3leaps/ipcprims`.
+
+1. **Dry-run stage and compare first** (default `DRY_RUN=true`; does not enter the `publish-npm` OIDC environment):
    ```bash
-   gh release edit v$(cat VERSION) --draft=false
+   make release-publish-registries
    ```
-   > The release is a draft until this step. Do not announce until after this.
-
-Or run the full signing + upload workflow in one command:
-
-```bash
-make release
-# Then manually publish the draft:
-gh release edit v$(cat VERSION) --draft=false
-```
-
-## 3. Post-Release Verification
-
-- [ ] Verify release is public: `gh release view v$(cat VERSION)`
-- [ ] Verify checksums match: download and verify locally
-- [ ] Verify signatures with public keys
-
-### Verification Example
-
-```bash
-VERSION=$(cat VERSION)
-
-# Download and verify
-curl -LO "https://github.com/3leaps/ipcprims/releases/download/v${VERSION}/SHA256SUMS"
-curl -LO "https://github.com/3leaps/ipcprims/releases/download/v${VERSION}/SHA256SUMS.minisig"
-curl -LO "https://github.com/3leaps/ipcprims/releases/download/v${VERSION}/ipcprims-minisign.pub"
-
-# Verify checksum
-shasum -a 256 -c SHA256SUMS --ignore-missing
-
-# Verify signature (minisign)
-minisign -Vm SHA256SUMS -p ipcprims-minisign.pub
-```
-
-## 4. Post-Release Version Bump
-
-After the release is uploaded and verified, bump VERSION for the next development cycle:
-
-```bash
-make version-patch   # 0.2.0 -> 0.2.1
-# or: make version-minor  # 0.2.0 -> 0.3.0
-# or: make version-major  # 0.2.0 -> 1.0.0
-
-make version-sync    # sync new version to Cargo.toml and package.json files
-
-git add VERSION Cargo.toml Cargo.lock bindings/typescript
-git commit -m "chore: bump version to v$(cat VERSION)-dev"
-git push origin main
-```
-
-> **Important**: `make version-sync` must be run immediately after the version bump.
-> The `-dev` suffix in the commit message is a convention marking this as a development
-> snapshot — it does not affect semver. `make prepush` will catch any drift between
-> `VERSION` and `Cargo.toml` before the next release.
-
-## Quick Reference: All Release Targets
-
-| Target                           | Description                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------ |
-| `make release-preflight`         | **REQUIRED**: Verify pre-tag requirements (tree, checks, version, notes, sync) |
-| `make release-guard-tag-version` | Verify git tag matches VERSION file (runs automatically in `make release`)     |
-| `make release-check`             | Version consistency + package check                                            |
-| `make release-clean`             | Remove dist/release contents                                                   |
-| `make release-download`          | Download CI artifacts from GitHub                                              |
-| `make release-checksums`         | Generate SHA256SUMS and SHA512SUMS                                             |
-| `make release-sign`              | Sign checksums with minisign + PGP (requires MFA/hardware token)               |
-| `make release-export-keys`       | Export public signing keys                                                     |
-| `make release-verify`            | Verify checksums, signatures, and keys                                         |
-| `make release-notes`             | Copy release notes to dist                                                     |
-| `make release-upload`            | Upload signed artifacts to GitHub                                              |
-| `make release`                   | Full workflow (clean -> upload)                                                |
-
-## Troubleshooting
-
-### "IPCPRIMS_MINISIGN_KEY not set"
-
-Source the vars file or set the environment variable:
-
-```bash
-source ~/devsecops/vars/3leaps-ipcprims-cicd.sh
-```
-
-### "No release notes found"
-
-Create the release notes file:
-
-```bash
-mkdir -p docs/releases
-# Write release notes to docs/releases/vX.Y.Z.md
-```
-
-### Version mismatch in prepush or preflight
-
-```bash
-make version-sync    # sync VERSION -> Cargo.toml + package.json
-make version-check   # verify all are consistent
-```
-
-### CI on main failed before tagging
-
-1. Fix the issue on main, push the fix
-2. Wait for CI to go green
-3. Only then proceed to tag
-
-### CI on tag failed after tagging
-
-1. Check GitHub Actions logs: `gh run list --branch "v${VERSION}"`
-2. Fix the issue on main
-3. Delete the tag and release draft:
+   Wait for the `Registry Publish` dry-run workflow to turn green.
+2. **Dispatch live OIDC publication** and approve the `publish-npm` environment deployment as `@3leapsdave`:
    ```bash
-   git tag -d "v${VERSION}"
-   git push origin --delete "v${VERSION}"
-   gh release delete "v${VERSION}" --yes
+   make release-publish-registries DRY_RUN=false
    ```
-4. Start over from the tagging step
-
-### Signature verification failed
-
-1. Ensure you used the correct signing key
-2. Re-run `make release-sign`
-3. Re-run `make release-verify` to confirm
-
-## Key Rotation
-
-If rotating signing keys, update:
-
-- [ ] `RELEASE_CHECKLIST.md` - verification example public key
-- [ ] `README.md` - verification snippet (when added)
-
-## Versioning Policy
-
-- **Patch** (0.2.1): Bug fixes, security patches
-- **Minor** (0.3.0): New features, backward-compatible
-- **Major** (1.0.0): Breaking changes, API changes
-
-See `docs/decisions/` for versioning decisions.
+3. **Monitor propagation and run final post-publish verification** across `crates.io`, the Go module proxy (`github.com/3leaps/ipcprims/bindings/go/ipcprims@vX.Y.Z`), and all six npm packages (including Sigstore SLSA v1 provenance attestations and `gitHead` commit binding):
+   ```bash
+   make release-registry-status
+   make release-verify-registries
+   make release-guard-remote
+   ```

@@ -8,27 +8,43 @@
 #   make fmt        - Format code (cargo fmt)
 #   make build      - Build all crates
 
+# Freeze command-line IPCPRIMS_CARGO_TOKEN_FILE before any $(shell ...) evaluation
+# (GNU Make 4.4+ exports command-line variables into parse-time $(shell ...) calls).
+ifeq ($(origin IPCPRIMS_CARGO_TOKEN_FILE),command line)
+override IPCPRIMS_CARGO_TOKEN_FILE := $(value IPCPRIMS_CARGO_TOKEN_FILE)
+endif
+
+.PHONY: release-require-tag
 .PHONY: all help bootstrap bootstrap-rust-tools bootstrap-force tools goneat-version check check-all test fmt fmt-check lint build clean version install dogfood-cli
-.PHONY: doctor-env
+.PHONY: doctor doctor-release doctor-env
+.PHONY: content-check surface-scan workflow-pin pr-final
 .PHONY: check-windows check-windows-msvc check-windows-gnu check-windows-arm64-msvc
 .PHONY: clippy-targets check-unix-clippy
-.PHONY: ffi-header build-ffi go-bindings-sync go-build go-test ts-build ts-test
+.PHONY: ffi-header build-ffi go-bindings-sync go-bindings-download go-build go-test ts-build ts-test
 .PHONY: precommit prepush ci-clippy check-targets npm-publish-prereqs-check planning-hygiene ci-pins-sync ci-pins-check deny audit
 .PHONY: msrv
 .PHONY: build-release
-.PHONY: version-patch version-minor version-major version-set version-sync version-check
-.PHONY: ci release-check release-preflight
-.PHONY: release-guard-tag-version
-.PHONY: release-clean release-download release-checksums release-sign release-export-keys
+.PHONY: version-patch version-minor version-major version-set version-sync version-check version-tooling-test
+.PHONY: ci release-check release-preflight release-github-preflight release-check-npm-trust release-tooling-test
+.PHONY: release-plan-check release-guard-provenance release-guard-tag-version release-guard-tag-version-post
+.PHONY: release-guard-downloaded release-guard-checksummed release-require-checksummed release-guard-signed release-guard-uploaded release-guard-remote
+.PHONY: release-prepare-tag-message release-tag release-push-tag release-verify-tag release-verify-remote-tag
+.PHONY: release-export-pin release-validate-pin release-insert-anchors release-crates-list release-source-check release-crates-dry-run release-crates-publish
+.PHONY: release-clean release-find-run release-download release-stage release-stage-anchors release-fetch-anchors release-checksums release-sign release-export-keys
 .PHONY: release-verify release-verify-checksums release-verify-signatures release-verify-keys
-.PHONY: release-notes release-upload release
+.PHONY: release-notes release-create-draft release-publish release-publish-registries release-registry-status
+.PHONY: release-stage-published release-stage-published-npm release-verify-registries release-pack-npm-redirector release
+
+# Every target that reads the release tag runs its prerequisites serially, so
+# release-require-tag (always first) finishes before any other prerequisite.
+.NOTPARALLEL: release release-checksums release-stage release-stage-anchors release-fetch-anchors release-find-run release-crates-dry-run release-crates-publish release-download release-export-keys release-github-preflight release-guard-checksummed release-guard-downloaded release-guard-provenance release-guard-remote release-guard-signed release-guard-tag-version release-guard-tag-version-post release-guard-uploaded release-notes release-preflight release-prepare-tag-message release-publish release-publish-registries release-push-tag release-registry-status release-require-checksummed release-sign release-stage-published release-stage-published-npm release-tag release-create-draft release-verify release-verify-registries release-verify-remote-tag release-verify-signatures release-verify-tag
 
 # -----------------------------------------------------------------------------
 # Configuration
 # -----------------------------------------------------------------------------
 
-VERSION := $(shell cargo metadata --format-version 1 2>/dev/null | \
-	grep -o '"version":"[^"]*"' | head -1 | cut -d'"' -f4 || echo "dev")
+VERSION := $(shell tr -d '\r\n' < VERSION 2>/dev/null || echo "dev")
+PYTHON ?= python3
 
 BIN_DIR := $(CURDIR)/bin
 
@@ -98,17 +114,24 @@ help: ## Show available targets
 	@echo ""
 	@echo "Release:"
 	@echo "  release-preflight  Verify all pre-tag requirements (REQUIRED before tagging)"
+	@echo "  release-github-preflight  Verify GitHub rulesets, immutable releases, and publish-npm environment"
+	@echo "  release-check-npm-trust   Verify npm trusted publisher setup on all 6 packages"
 	@echo "  release-guard-tag-version  Verify tag matches VERSION file"
 	@echo "  release-check      Version consistency + package check"
-	@echo "  release-clean      Remove dist/release contents"
-	@echo "  release-download   Download release assets from GitHub"
+	@echo "  release-clean      Remove dist/release and dist/published contents"
+	@echo "  release-find-run   Locate Release workflow run id and attempt for IPCPRIMS_RELEASE_TAG"
+	@echo "  release-download   Download CI release payload artifact"
+	@echo "  release-stage      Copy notes, stage anchors, verify payload, write checksums"
 	@echo "  release-checksums  Generate SHA256SUMS and SHA512SUMS"
 	@echo "  release-sign       Sign checksum manifests (minisign + PGP)"
-	@echo "  release-export-keys Export public signing keys"
+	@echo "  release-export-keys Stage committed public signing keys"
 	@echo "  release-verify     Verify checksums, signatures, and keys"
 	@echo "  release-notes      Copy release notes to dist"
-	@echo "  release-upload     Upload signed artifacts to GitHub"
-	@echo "  release            Full signing workflow (clean -> upload)"
+	@echo "  release-create-draft Create draft GitHub release with every signed asset"
+	@echo "  release-publish    Verify remote draft and promote to immutable release"
+	@echo "  release-publish-registries Dispatch registry-publish.yml (DRY_RUN=true|false)"
+	@echo "  release-verify-registries Verify crates.io, Go proxy, and npm (with SLSA provenance)"
+	@echo "  release            Fetch, sign, and create the draft release (remains unpublished)"
 	@echo ""
 	@echo "Version management:"
 	@echo "  version         Print current version"
@@ -235,6 +258,12 @@ bootstrap-force: ## Force reinstall all tools
 # Environment Doctor
 # -----------------------------------------------------------------------------
 
+doctor: ## Report host tool versions against the recommended minimums (DOCTOR_SCOPE=release|dev)
+	@./scripts/doctor.sh $(or $(DOCTOR_SCOPE),release)
+
+doctor-release: ## Report host tool versions for the release ceremony scope
+	@./scripts/doctor.sh release
+
 doctor-env: ## Report shell, platform, and tool availability
 	@echo "== Environment Report =="
 	@echo ""
@@ -323,11 +352,22 @@ goneat-version: ## Print PATH goneat vs Makefile pin
 	@echo "[ok] goneat: $$(goneat version 2>&1 | head -n1)"
 	@echo "[ok] Makefile GONEAT_VERSION=$(GONEAT_VERSION)"
 
-check: fmt-check lint test deny ## Run all quality checks
+check: fmt-check lint test content-check release-source-check deny ## Run all quality checks
 	@echo "[ok] All quality checks passed"
 
-check-all: check version-check npm-publish-prereqs-check planning-hygiene ## Run all quality and hygiene checks
+check-all: check release-plan-check version-check version-tooling-test npm-publish-prereqs-check planning-hygiene surface-scan ## Run all quality and hygiene checks
 	@echo "[ok] All repository checks passed"
+
+surface-scan: ## Public-surface scan (tree, commit messages, PR text, branch) when LIMENSAFE_CATALOG_PATH is set
+	@PYTHON=$(PYTHON) ./scripts/surface-scan.sh
+
+content-check: ## Refuse local paths, private keys, tokens and commit markers in tracked files
+	@$(PYTHON) -I -B scripts/content-check.py
+
+workflow-pin: ## Verify every workflow matches its reviewed digest, CI pins, and read-only policy (needs IPCPRIMS_YAMLPRIMS_BIN)
+	@$(PYTHON) -I -B scripts/release-workflow-pin.py check
+	@bash scripts/workflow-permissions.test.sh
+	@$(PYTHON) -I -B scripts/check-ci-pins.py check
 
 test: ## Run test suite
 	@echo "Running tests..."
@@ -359,7 +399,7 @@ fmt-check: goneat-version ## Check formatting without modifying
 lint: goneat-version ci-pins-check ## Run linting (cargo clippy + CI pin check + goneat lint)
 	@echo "Linting Rust..."
 	RUSTFLAGS="-Dwarnings" $(CARGO) clippy --workspace --all-targets --all-features -- -D warnings
-	@./scripts/check-npm-publish-prereqs.sh
+	@bash scripts/check-npm-trusted-publish-runtime.sh
 	@echo "Linting YAML, shell, workflows..."
 	goneat assess --categories lint --check --fail-on medium --ci-summary --log-level warn --output /dev/null
 	@echo "[ok] Linting passed"
@@ -496,6 +536,10 @@ go-bindings-sync: build-ffi ## Sync FFI header + static lib into Go bindings
 	bash scripts/strip-ffi-bitcode.sh "$(GO_BINDINGS_DIR)/lib/local/$(GO_PLATFORM)/libipcprims_ffi.a" && \
 	echo "[ok] Synced Go binding artifacts from $$static_lib into $(GO_BINDINGS_DIR)"
 
+go-bindings-download: ## Download prebuilt Go FFI archives/header from a completed go-bindings.yml run (RUN_ID=<id>)
+	@test -n "$(RUN_ID)" || { echo "error: RUN_ID=<go-bindings.yml run id> is required" >&2; exit 1; }
+	@./scripts/sync-go-prebuilt-artifacts.sh "$(RUN_ID)"
+
 go-build: go-bindings-sync ## Build Go bindings
 	@echo "Building Go bindings..."
 	@cd $(GO_BINDINGS_DIR) && go build ./...
@@ -509,12 +553,12 @@ go-test: go-bindings-sync ## Run Go bindings tests
 ts-build: ## Build TypeScript bindings
 	@echo "Building TypeScript bindings..."
 	@cargo build -p ipcprims-napi
-	@cd $(TS_BINDINGS_DIR) && npm install && npm run build:native
+	@cd $(TS_BINDINGS_DIR) && npm ci --ignore-scripts && npm run build:native
 	@echo "[ok] TypeScript bindings build complete"
 
 ts-test: ## Run TypeScript bindings tests
 	@echo "Running TypeScript bindings tests..."
-	@cd $(TS_BINDINGS_DIR) && npm install && npm test && npm run typecheck
+	@cd $(TS_BINDINGS_DIR) && npm ci --ignore-scripts && npm test && npm run typecheck
 	@echo "[ok] TypeScript bindings tests passed"
 
 clean: ## Remove build artifacts
@@ -584,155 +628,235 @@ clippy-targets: ## Lint async foundation crates on non-host CI targets
 			--all-targets --features async --target "$$target" -- -D warnings; \
 	done
 
-prepush: check ci-clippy check-targets clippy-targets version-check npm-publish-prereqs-check planning-hygiene ## Run pre-push checks (thorough)
+prepush: check ci-clippy check-targets clippy-targets release-plan-check version-check version-tooling-test npm-publish-prereqs-check planning-hygiene surface-scan ## Run pre-push checks (thorough)
 	@echo "[ok] Pre-push checks passed"
 
+pr-final: prepush ## Final PR merge-readiness gate (requires LIMENSAFE_CATALOG_PATH and IPCPRIMS_SURFACE_PR_TEXT)
+	@IPCPRIMS_SURFACE_SCAN_REQUIRED=1 PYTHON=$(PYTHON) ./scripts/surface-scan.sh
+	@echo "[ok] PR final checks passed"
+
 npm-publish-prereqs-check: ## Validate TypeScript npm trusted-publishing workflow prerequisites
-	@./scripts/check-npm-publish-prereqs.sh
+	@bash scripts/check-npm-trusted-publish-runtime.sh
 
 planning-hygiene: ## Verify no private planning-plane references exist in tracked files
 	@bash scripts/check-planning-hygiene.sh
 
 # -----------------------------------------------------------------------------
-# Version Management
+#CI/CD
 # -----------------------------------------------------------------------------
 
-VERSION_FILE := VERSION
-
-version: ## Print current version
-	@echo "$(VERSION)"
-
-version-patch: ## Bump patch version (0.1.0 -> 0.1.1)
-	@current=$$(cat $(VERSION_FILE)); \
-	major=$$(echo $$current | cut -d. -f1); \
-	minor=$$(echo $$current | cut -d. -f2); \
-	patch=$$(echo $$current | cut -d. -f3); \
-	new_patch=$$((patch + 1)); \
-	new_version="$$major.$$minor.$$new_patch"; \
-	echo "$$new_version" > $(VERSION_FILE); \
-	echo "Version bumped: $$current -> $$new_version"
-
-version-minor: ## Bump minor version (0.1.0 -> 0.2.0)
-	@current=$$(cat $(VERSION_FILE)); \
-	major=$$(echo $$current | cut -d. -f1); \
-	minor=$$(echo $$current | cut -d. -f2); \
-	new_minor=$$((minor + 1)); \
-	new_version="$$major.$$new_minor.0"; \
-	echo "$$new_version" > $(VERSION_FILE); \
-	echo "Version bumped: $$current -> $$new_version"
-
-version-major: ## Bump major version (0.1.0 -> 1.0.0)
-	@current=$$(cat $(VERSION_FILE)); \
-	major=$$(echo $$current | cut -d. -f1); \
-	new_major=$$((major + 1)); \
-	new_version="$$new_major.0.0"; \
-	echo "$$new_version" > $(VERSION_FILE); \
-	echo "Version bumped: $$current -> $$new_version"
-
-version-set: ## Set explicit version (V=X.Y.Z)
-	@if [ -z "$(V)" ]; then \
-		echo "Usage: make version-set V=1.2.3"; \
-		exit 1; \
-	fi
-	@echo "$(V)" > $(VERSION_FILE)
-	@echo "Version set to $(V)"
-
-version-sync: ## Sync VERSION file to Cargo.toml and TypeScript package manifests
-	@ver=$$(cat $(VERSION_FILE)); \
-	if command -v cargo-set-version >/dev/null 2>&1; then \
-		cargo set-version --workspace "$$ver"; \
-		echo "[ok] Synced Cargo.toml to $$ver"; \
-	else \
-		echo "[!!] cargo-edit not installed (cargo install cargo-edit --version $(CARGO_EDIT_VERSION) --locked)"; \
-		echo "Manual update required: set version = \"$$ver\" in Cargo.toml"; \
-	fi
-	@ver=$$(cat $(VERSION_FILE)); \
-	ts_root="bindings/typescript"; \
-	if [ -f "$$ts_root/package.json" ]; then \
-		sed -i.bak 's/"version": "[^"]*"/"version": "'"$$ver"'"/' "$$ts_root/package.json"; \
-		sed -i.bak 's/\("@3leaps\/ipcprims-[^"]*": \)"[^"]*"/\1"'"$$ver"'"/' "$$ts_root/package.json"; \
-		rm -f "$$ts_root/package.json.bak"; \
-		echo "[ok] Synced $$ts_root/package.json to $$ver"; \
-		for pkg in "$$ts_root"/npm/*/package.json; do \
-			if [ -f "$$pkg" ]; then \
-				sed -i.bak 's/"version": "[^"]*"/"version": "'"$$ver"'"/' "$$pkg"; \
-				rm -f "$$pkg.bak"; \
-			fi; \
-		done; \
-		echo "[ok] Synced $$ts_root/npm/*/package.json to $$ver"; \
-		if [ -f "$$ts_root/package-lock.json" ]; then \
-			(cd "$$ts_root" && npm install --package-lock-only --ignore-scripts); \
-			echo "[ok] Synced $$ts_root/package-lock.json to $$ver"; \
-		fi; \
-	fi
-
-version-check: ## Validate version consistency across files
-	@echo "Checking version consistency..."
-	@./scripts/check-version.sh
-
-# -----------------------------------------------------------------------------
-# CI/CD
-# -----------------------------------------------------------------------------
-
-ci: fmt-check lint test deny version-check ## Run exactly what CI runs
+ci: fmt-check lint test deny version-check ## Run local CI quality gates
 	@echo "[ok] CI checks passed"
 
-release-check: version-check ## Version consistency + package check
-	@echo "Checking release readiness..."
-	@echo ""
-	@echo "Packaging all workspace crates..."
-	@$(CARGO) package --workspace
-	@echo "[ok] All crates package successfully"
-	@echo ""
-	@echo "Release checklist:"
-	@echo "  ✓ Version consistency validated"
-	@echo "  ✓ All crates pass package check"
-	@echo ""
-	@echo "Next steps:"
-	@echo "  1. make release-preflight"
-	@echo "  2. git tag v$$(cat $(VERSION_FILE))"
-	@echo "  3. git push origin v$$(cat $(VERSION_FILE))"
-	@echo "  4. Wait for CI + release workflow"
-	@echo "  5. make release (sign + upload)"
-
 # -----------------------------------------------------------------------------
-# Release Signing
+# Release Workflow
 # -----------------------------------------------------------------------------
 #
-# Workflow:
-# 1. Pre-tag: make release-preflight
-# 2. Tag and push: git tag vX.Y.Z && git push origin vX.Y.Z
-# 3. Wait for GitHub Actions release workflow to create draft release
-# 4. Sign locally: make release (or individual steps below)
+# Manual signing workflow (CI builds unsigned with read-only permissions; the
+# maintainer verifies, signs, creates the draft and publishes locally):
 #
-# Environment variables (source ~/devsecops/vars/3leaps-ipcprims-cicd.sh):
-#   IPCPRIMS_MINISIGN_KEY  - Path to minisign secret key (required)
-#   IPCPRIMS_MINISIGN_PUB  - Path to minisign public key (optional, derived from KEY)
-#   IPCPRIMS_PGP_KEY_ID    - PGP key ID for GPG signing (optional)
-#   IPCPRIMS_GPG_HOMEDIR   - Custom GPG home directory (optional)
-#
-# --- Bindings release workflow ---
-# Go bindings:
-#   Before tagging, run go-bindings.yml workflow (manual dispatch).
-#   Workflow builds FFI for all platforms and creates PR with prebuilt libs.
-#   Merge the PR, then tag the merge commit.
-#
-# TypeScript bindings:
-#   After tagging and signing, run typescript-napi-prebuilds.yml on the tag.
-#   Then run typescript-publish-npm.yml with OIDC trusted publishing.
+# 1. CI uploads the unsigned payload as a workflow artifact on tag push
+# 2. Fetch it: make release-download IPCPRIMS_RELEASE_RUN_ID=<run> IPCPRIMS_RELEASE_RUN_ATTEMPT=<n>
+# 3. Stage tagged notes and anchors, then checksums: make release-stage
+#    (release-notes, release-stage-anchors, release-checksums in order)
+# 4. Sign checksums: make release-sign (requires IPCPRIMS_MINISIGN_KEY)
+# 5. Export public keys: make release-export-keys
+# 6. Verify everything: make release-verify
+# 7. Create the draft with every asset (draft remains): make release-create-draft
 
 DIST_RELEASE := dist/release
-IPCPRIMS_RELEASE_TAG ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo v$(VERSION))
+DIST_PUBLISHED := dist/published
+DIST_LOCAL := dist/local
 
-# Signing keys (set via environment or vars file)
+# The release tag is an explicit input (IPCPRIMS_RELEASE_TAG=vX.Y.Z). It is
+# never derived from VERSION, git describe, or the branch. Every release target
+# that reads the tag, directly or through a prerequisite or a script, lists
+# release-require-tag as its first prerequisite, so a bare RELEASE_TAG from any
+# origin (set or empty) or a missing IPCPRIMS_RELEASE_TAG fails before any other
+# prerequisite or recipe runs. RELEASE_TAG_FREE_TARGETS names the release
+# targets that read no tag; scripts/release-tag-controls.test.sh checks both
+# lists against the recipes. Release targets run serially (.NOTPARALLEL).
+RELEASE_TAG_ORIGIN := $(origin RELEASE_TAG)
+ANCHORS_TRUST_ORIGIN := $(origin ANCHORS_TRUST_LOCAL_TAG)
+RELEASE_TAG_FREE_TARGETS := release-clean release-tooling-test release-plan-check release-check \
+	release-crates-list release-source-check release-export-pin release-validate-pin release-insert-anchors \
+	release-verify-checksums release-verify-keys release-require-tag release-guard-provenance \
+	release-pack-npm-redirector release-check-npm-trust
+
+release-require-tag:
+	@if [ "$(RELEASE_TAG_ORIGIN)" != "undefined" ]; then \
+		echo "error: RELEASE_TAG is not accepted; set IPCPRIMS_RELEASE_TAG=vX.Y.Z"; exit 1; fi
+	@if [ -z "$(IPCPRIMS_RELEASE_TAG)" ]; then \
+		echo "error: IPCPRIMS_RELEASE_TAG=vX.Y.Z is required"; exit 1; fi
+
+# Signing keys (operator environment). The minisign public pin is the committed
+# docs/security/ipcprims-minisign.pub, read from the tagged commit; there is no
+# environment override for it.
 IPCPRIMS_MINISIGN_KEY ?=
-IPCPRIMS_MINISIGN_PUB ?=
 IPCPRIMS_PGP_KEY_ID ?=
 IPCPRIMS_GPG_HOMEDIR ?=
 
-release-preflight: ## Verify all pre-tag requirements (REQUIRED before tagging)
+release-prepare-tag-message: release-require-tag ## Prepare the per-tag annotation messages (outside the repo)
+	./scripts/release-tag-operator.sh prepare-message
+
+release-tag: release-require-tag ## Create every release tag, signed and local only
+	./scripts/release-tag-operator.sh local-tag
+
+release-push-tag: release-require-tag ## Push the verified release tags atomically, then verify them
+	./scripts/release-tag-operator.sh remote-push
+
+release-verify-tag: release-require-tag ## Verify the local release tags against the committed pin
+	./scripts/release-verify-tag.sh
+
+release-verify-remote-tag: release-require-tag ## Verify the pushed release tags against the committed pin
+	./scripts/release-verify-remote-tag.sh
+
+release-export-pin: ## One time: write the public pins for review (refuses overwrite)
+	./scripts/release-export-pin.sh
+
+release-validate-pin: ## Validate the committed public pins and anchors
+	./scripts/release-validate-pin.sh
+
+release-insert-anchors: ## Derive the fingerprint anchors with decernor (refuses overwrite)
+	./scripts/release-insert-anchors.sh
+
+release-crates-list: ## List the published crates in registry order
+	@$(PYTHON) -I -B scripts/release-crates.py list
+
+release-source-check: ## Refuse build.rs, Cargo configuration, or path/git overrides in publishable crates
+	@$(PYTHON) -I -B scripts/release-source-check.py HEAD
+
+release-crates-dry-run: release-require-tag ## Per-crate cargo publish --dry-run from the detached release tag
+	./scripts/release-crates-dry-run.sh
+
+release-crates-publish: release-require-tag ## Maintainer-cued crates.io upload, one crate at a time
+	@token_file="$${IPCPRIMS_CARGO_TOKEN_FILE:-}"; \
+	if [ -z "$$token_file" ] || [ "$${token_file#/}" = "$$token_file" ] || [ ! -f "$$token_file" ] || [ -L "$$token_file" ] || [ ! -s "$$token_file" ] || ! grep -q '[^[:space:]]' "$$token_file"; then \
+		echo "error: IPCPRIMS_CARGO_TOKEN_FILE must be an absolute path to an existing, non-empty regular file holding your crates.io token" >&2; \
+		exit 1; \
+	fi
+	./scripts/release-crates-dry-run.sh --publish
+
+release-github-preflight: release-require-tag ## Verify GitHub rulesets, immutable releases, and publish-npm environment
+	./scripts/release-github-preflight.sh
+
+release-check-npm-trust: ## Verify npm trusted publisher configuration across all 6 @3leaps/ipcprims* packages
+	@node scripts/check-npm-trust.mjs
+
+release-find-run: release-require-tag ## Print IPCPRIMS_RELEASE_RUN_ID and IPCPRIMS_RELEASE_RUN_ATTEMPT for IPCPRIMS_RELEASE_TAG
+	./scripts/release-find-run.sh
+
+release-tooling-test: ## Synthetic release-tooling controls (no operator keys)
+	./scripts/release-tooling-test.sh
+
+release-clean: ## Remove dist/release and dist/published contents
+	@echo "Cleaning release directory..."
+	rm -rf $(DIST_RELEASE) $(DIST_RELEASE).anchor $(DIST_PUBLISHED) $(DIST_PUBLISHED).anchor dist/published-npm dist/published-npm.anchor
+	@echo "[ok] Release directory cleaned"
+
+release-download: release-require-tag release-guard-tag-version-post release-guard-provenance ## Fetch the CI release payload (IPCPRIMS_RELEASE_RUN_ID, IPCPRIMS_RELEASE_RUN_ATTEMPT)
+	./scripts/release-fetch-ci-artifacts.sh $(DIST_RELEASE)
+
+release-stage-anchors: release-require-tag release-guard-tag-version-post ## Stage the fingerprint anchors from the tagged commit (before checksums)
+	./scripts/release-stage-public.sh --anchors $(DIST_RELEASE)
+
+release-fetch-anchors: release-require-tag ## Fetch a published release's verified anchors into ANCHORS_DIR
+	@test -n "$(ANCHORS_DIR)" || { echo "error: ANCHORS_DIR=<new or empty directory> is required"; exit 1; }
+	@case "$(ANCHORS_TRUST_ORIGIN)" in undefined|"command line") ;; *) \
+		echo "error: ANCHORS_TRUST_LOCAL_TAG is accepted only on the make command line, for one run (make release-fetch-anchors ... ANCHORS_TRUST_LOCAL_TAG=1)"; exit 1;; esac
+	env -u ANCHORS_TRUST_LOCAL_TAG IPCPRIMS_FETCH_TRUST_LOCAL="$(ANCHORS_TRUST_LOCAL_TAG)" \
+		./scripts/release-fetch-anchors.sh "$(ANCHORS_DIR)"
+
+release-stage: release-require-tag ## After release-download: copy notes, stage anchors, verify the payload, write checksums
+	@$(MAKE) release-notes
+	@$(MAKE) release-stage-anchors
+	@$(MAKE) release-checksums
+
+release-checksums: release-require-tag release-guard-downloaded ## Generate SHA256SUMS and SHA512SUMS
+	./scripts/generate-checksums.sh $(DIST_RELEASE) $(IPCPRIMS_RELEASE_TAG)
+	@$(MAKE) release-guard-checksummed --silent
+
+release-sign: release-require-tag release-require-checksummed ## Sign checksum manifests (requires IPCPRIMS_MINISIGN_KEY)
+	@if [ -z "$(IPCPRIMS_MINISIGN_KEY)" ]; then \
+		echo "Error: IPCPRIMS_MINISIGN_KEY not set"; \
+		echo ""; \
+		echo "Set the path to your minisign secret key:"; \
+		echo "  export IPCPRIMS_MINISIGN_KEY=/path/to/ipcprims.key"; \
+		exit 1; \
+	fi
+	IPCPRIMS_MINISIGN_KEY=$(IPCPRIMS_MINISIGN_KEY) \
+	IPCPRIMS_PGP_KEY_ID=$(IPCPRIMS_PGP_KEY_ID) \
+	IPCPRIMS_GPG_HOMEDIR=$(IPCPRIMS_GPG_HOMEDIR) \
+	./scripts/sign-release-assets.sh $(IPCPRIMS_RELEASE_TAG) $(DIST_RELEASE)
+
+release-export-keys: release-require-tag release-require-checksummed release-guard-tag-version-post ## Stage committed public keys from the tagged commit
+	./scripts/release-stage-public.sh $(DIST_RELEASE)
+
+release-verify-checksums: ## Verify checksums match artifacts
+	@echo "Verifying checksums..."
+	cd $(DIST_RELEASE) && shasum -a 256 -c SHA256SUMS
+	@echo "[ok] Checksums verified"
+
+release-verify-signatures: release-require-tag ## Verify minisign/PGP signatures
+	./scripts/verify-signatures.sh $(DIST_RELEASE)
+
+release-verify-keys: ## Verify exported keys are public-only
+	./scripts/verify-public-keys.sh $(DIST_RELEASE)
+
+release-verify: release-require-tag release-guard-signed ## Run all release verification
+	@echo "[ok] All release verifications passed"
+
+release-check: version-check ## Version consistency + package check (does not publish)
+	@echo "Checking release readiness..."
+	@echo ""
+	@echo "Packaging dependency root crate (does not cargo publish)..."
+	$(CARGO) package -p ipcprims-transport --locked --no-verify
+	@echo "[ok] Package check passed"
+
+release-notes: release-require-tag ## Copy release notes to dist
+	@src="docs/releases/$(IPCPRIMS_RELEASE_TAG).md"; \
+	if [ -f "$$src" ]; then \
+		cp "$$src" "$(DIST_RELEASE)/release-notes-$(IPCPRIMS_RELEASE_TAG).md" || exit 1; \
+		echo "[ok] Copied release notes"; \
+	else \
+		echo "[!!] No release notes found at $$src"; \
+		exit 1; \
+	fi
+
+release-create-draft: release-require-tag release-guard-tag-version-post release-guard-provenance release-guard-signed ## Create the draft release with every signed asset (never replaces)
+	./scripts/release-create-draft.sh $(DIST_RELEASE)
+	@$(MAKE) release-guard-uploaded --silent
+
+release-publish: release-require-tag release-guard-tag-version-post release-guard-provenance ## Publish the verified draft release and require .immutable == true
+	@node scripts/release-integrity.mjs publish --dir $(DIST_RELEASE)
+
+release-publish-registries: release-require-tag release-guard-tag-version-post ## Dispatch registry-publish.yml after verifying immutable release (DRY_RUN=true|false, REGISTRY=all|npm)
+	./scripts/release-publish-registries.sh
+
+release-registry-status: release-require-tag ## Check published version visibility across crates.io and all 6 npm packages
+	@$(PYTHON) -I -B scripts/release-registry-status.py --tag "$(IPCPRIMS_RELEASE_TAG)"
+
+release-stage-published: release-require-tag release-guard-tag-version-post ## Download and verify the published GitHub release into dist/published
+	rm -rf $(DIST_PUBLISHED) $(DIST_PUBLISHED).anchor
+	./scripts/release-stage-published.sh $(DIST_PUBLISHED)
+
+release-stage-published-npm: release-require-tag release-guard-tag-version-post ## Download, verify, and stage only npm tarballs into dist/published-npm
+	rm -rf dist/published-npm dist/published-npm.anchor
+	./scripts/release-stage-published.sh --npm-only
+
+release-verify-registries: release-require-tag release-guard-tag-version-post ## Verify crates.io, Go module proxy, and npm (with SLSA provenance) serve the exact release
+	@node scripts/release-integrity.mjs verify-registries --dir $(DIST_PUBLISHED)
+
+release-pack-npm-redirector: ## Build the bare-name npm redirector tarball (ipcprims-<version>.tgz)
+	./scripts/pack-npm-redirector.sh dist/npm-redirector "$(VERSION)"
+
+release-preflight: release-require-tag release-plan-check version-check ## Verify all pre-tag requirements (REQUIRED before tagging)
 	@echo "Running release preflight checks..."
 	@echo ""
+	@# Check 0: the pinned YAML reader the workflow checkers need (config/yamlprims-cli.txt)
+	@$(PYTHON) -I -B scripts/yaml_json.py identify >/dev/null && echo "[ok] YAML reader $$IPCPRIMS_YAMLPRIMS_BIN"
+	@$(MAKE) workflow-pin --silent
+	@echo "[ok] Workflow pins and permissions verified"
 	@# Check 1: Working tree must be clean
 	@if [ -n "$$(git status --porcelain 2>/dev/null)" ]; then \
 		echo "[!!] Working tree not clean - commit or stash changes first"; \
@@ -740,22 +864,23 @@ release-preflight: ## Verify all pre-tag requirements (REQUIRED before tagging)
 		exit 1; \
 	fi
 	@echo "[ok] Working tree is clean"
-	@# Check 2: Prepush quality gates
+	@# Check 2: Explicit intended tag and complete authored version pack
+	@$(MAKE) release-guard-tag-version MODE=pre-tag --silent
+	@$(MAKE) release-guard-provenance --silent
+	@# Check 3: Prepush quality gates
 	@$(MAKE) prepush --silent
 	@echo "[ok] Prepush checks passed"
-	@# Check 3: Version sync (full check: VERSION, Cargo.toml, TypeScript packages)
-	@$(MAKE) version-check --silent
-	@echo "[ok] Version synced"
-	@# Check 4: Release notes exist
-	@version_file=$$(cat $(VERSION_FILE) 2>/dev/null); \
+	@# Check 4: Required release-scope public-surface scan (tree and every commit message)
+	@IPCPRIMS_SURFACE_SCAN_REQUIRED=1 IPCPRIMS_SURFACE_SCOPE=release PYTHON=$(PYTHON) ./scripts/surface-scan.sh
+	@# Check 5: Release notes and local/remote sync
+	@version_file=$$(cat $(VERSION_FILE)); \
 	release_notes="docs/releases/v$$version_file.md"; \
 	if [ ! -f "$$release_notes" ]; then \
 		echo "[!!] Release notes not found at $$release_notes"; \
 		exit 1; \
-	fi
-	@echo "[ok] Release notes exist"
-	@# Check 5: Local/remote sync
-	@echo "[..] Verifying local/remote sync..."; \
+	fi; \
+	echo "[ok] Release notes exist: $$release_notes"; \
+	echo "[..] Verifying local/remote sync..."; \
 	git fetch origin >/dev/null 2>&1; \
 	local_only=$$(git log --oneline origin/main..HEAD 2>/dev/null | wc -l | tr -d ' '); \
 	remote_only=$$(git log --oneline HEAD..origin/main 2>/dev/null | wc -l | tr -d ' '); \
@@ -768,76 +893,87 @@ release-preflight: ## Verify all pre-tag requirements (REQUIRED before tagging)
 			echo "    $$remote_only remote commit(s) not pulled"; \
 		fi; \
 		exit 1; \
-	fi
-	@echo "[ok] Local and remote are in sync"
-	@echo ""
-	@echo "[ok] All preflight checks passed - ready to tag"
-	@version_file=$$(cat $(VERSION_FILE) 2>/dev/null); \
-	echo "    Next: git tag \"v$$version_file\" -m \"Release $$version_file\""
+	fi; \
+	echo "[ok] Local and remote are in sync"; \
+	echo ""; \
+	echo "[ok] All preflight checks passed - ready to tag"; \
+	echo "    Next: make release-prepare-tag-message, then make release-tag (every tag in the set, signed)"
 
-release-guard-tag-version: ## Verify tag matches VERSION file
-	./scripts/release-guard-tag-version.sh
+release: release-require-tag ## Fetch, sign and create the draft release; it remains unpublished
+	@$(MAKE) release-clean
+	@$(MAKE) release-download
+	@$(MAKE) release-stage
+	@$(MAKE) release-sign
+	@$(MAKE) release-export-keys
+	@$(MAKE) release-verify
+	@$(MAKE) release-create-draft
+	@echo "[ok] Release $(IPCPRIMS_RELEASE_TAG) draft created; it remains unpublished"
 
-release-clean: ## Remove dist/release contents
-	@echo "Cleaning release directory..."
-	rm -rf $(DIST_RELEASE)
-	@echo "[ok] Release directory cleaned"
+# -----------------------------------------------------------------------------
+# Version Management
+# -----------------------------------------------------------------------------
 
-release-download: ## Download release assets from GitHub
-	@if [ -z "$(IPCPRIMS_RELEASE_TAG)" ] || [ "$(IPCPRIMS_RELEASE_TAG)" = "v" ]; then \
-		echo "Error: No release tag found. Set IPCPRIMS_RELEASE_TAG=vX.Y.Z"; \
+VERSION_FILE := VERSION
+
+version: ## Print current version
+	@echo "$(VERSION)"
+
+version-patch: ## Bump patch version (0.1.0 -> 0.1.1)
+	@node scripts/version-pack.mjs bump patch
+
+version-minor: ## Bump minor version (0.1.0 -> 0.2.0)
+	@node scripts/version-pack.mjs bump minor
+
+version-major: ## Bump major version (0.1.0 -> 1.0.0)
+	@node scripts/version-pack.mjs bump major
+
+version-set: ## Set explicit version (V=X.Y.Z)
+	@if [ -z "$(V)" ]; then \
+		echo "Usage: make version-set V=1.2.3"; \
 		exit 1; \
 	fi
-	./scripts/download-release-assets.sh $(IPCPRIMS_RELEASE_TAG) $(DIST_RELEASE)
+	@node scripts/version-pack.mjs set "$(V)"
 
-release-checksums: ## Generate SHA256SUMS and SHA512SUMS
-	./scripts/generate-checksums.sh $(DIST_RELEASE)
+version-sync: ## Sync VERSION to every authored Rust/TypeScript coordinate
+	@node scripts/version-pack.mjs sync
 
-release-sign: ## Sign checksum manifests (requires IPCPRIMS_MINISIGN_KEY)
-	@if [ -z "$(IPCPRIMS_MINISIGN_KEY)" ]; then \
-		echo "Error: IPCPRIMS_MINISIGN_KEY not set"; \
-		echo ""; \
-		echo "Source the vars file:"; \
-		echo "  source ~/devsecops/vars/3leaps-ipcprims-cicd.sh"; \
-		exit 1; \
-	fi
-	IPCPRIMS_MINISIGN_KEY=$(IPCPRIMS_MINISIGN_KEY) \
-	IPCPRIMS_PGP_KEY_ID=$(IPCPRIMS_PGP_KEY_ID) \
-	IPCPRIMS_GPG_HOMEDIR=$(IPCPRIMS_GPG_HOMEDIR) \
-	./scripts/sign-release-assets.sh $(IPCPRIMS_RELEASE_TAG) $(DIST_RELEASE)
+version-check: ## Validate the complete authored version pack
+	@node scripts/version-pack.mjs check
 
-release-export-keys: ## Export public signing keys
-	IPCPRIMS_MINISIGN_KEY=$(IPCPRIMS_MINISIGN_KEY) \
-	IPCPRIMS_MINISIGN_PUB=$(IPCPRIMS_MINISIGN_PUB) \
-	IPCPRIMS_PGP_KEY_ID=$(IPCPRIMS_PGP_KEY_ID) \
-	IPCPRIMS_GPG_HOMEDIR=$(IPCPRIMS_GPG_HOMEDIR) \
-	./scripts/export-release-keys.sh $(DIST_RELEASE)
+release-plan-check: ## Validate the machine-readable release surface plan
+	@node scripts/version-pack.mjs plan-check
 
-release-verify-checksums: ## Verify checksums match artifacts
-	@echo "Verifying checksums..."
-	cd $(DIST_RELEASE) && shasum -a 256 -c SHA256SUMS
-	@echo "[ok] Checksums verified"
+version-tooling-test: ## Run isolated version, integrity, npm-release, and platform-package controls
+	@node --test scripts/version-pack.test.mjs scripts/release-integrity.test.mjs scripts/npm-release.test.mjs scripts/check-npm-trust.test.mjs bindings/typescript/scripts/platform-packages.test.mjs
 
-release-verify-signatures: ## Verify minisign/PGP signatures
-	./scripts/verify-signatures.sh $(DIST_RELEASE)
+MODE ?= pre-tag
+release-guard-tag-version: release-require-tag ## Validate the explicit release tag against VERSION
+	@IPCPRIMS_TAG_GUARD_MODE="$(MODE)" \
+		IPCPRIMS_RELEASE_TAG="$(IPCPRIMS_RELEASE_TAG)" \
+		bash scripts/release-guard-tag-version.sh
 
-release-verify-keys: ## Verify exported keys are public-only
-	./scripts/verify-public-keys.sh $(DIST_RELEASE)
+release-guard-tag-version-post: release-require-tag ## Require exact annotated canonical/Go tags on HEAD
+	@IPCPRIMS_TAG_GUARD_MODE=post-tag \
+		IPCPRIMS_RELEASE_TAG="$(IPCPRIMS_RELEASE_TAG)" \
+		bash scripts/release-guard-tag-version.sh
 
-release-verify: release-verify-checksums release-verify-signatures release-verify-keys ## Run all release verification
-	@echo "[ok] All release verifications passed"
+release-guard-provenance: ## Require attribution and bind stored tag messages when tags exist
+	@node scripts/release-integrity.mjs provenance
 
-release-notes: ## Copy release notes to dist
-	@src="docs/releases/$(IPCPRIMS_RELEASE_TAG).md"; \
-	if [ -f "$$src" ]; then \
-		cp "$$src" "$(DIST_RELEASE)/release-notes-$(IPCPRIMS_RELEASE_TAG).md"; \
-		echo "[ok] Copied release notes"; \
-	else \
-		echo "[--] No release notes found at $$src"; \
-	fi
+release-guard-downloaded: release-require-tag ## Verify the exact downloaded draft payload inventory
+	@node scripts/release-integrity.mjs downloaded --dir $(DIST_RELEASE)
 
-release-upload: release-verify release-notes ## Upload signed artifacts to GitHub release
-	./scripts/upload-release-assets.sh $(IPCPRIMS_RELEASE_TAG) $(DIST_RELEASE)
+release-guard-checksummed: release-require-tag ## Verify both checksum manifests cover the exact payload
+	@node scripts/release-integrity.mjs checksummed --dir $(DIST_RELEASE)
 
-release: release-guard-tag-version release-clean release-download release-checksums release-sign release-export-keys release-upload ## Full signing workflow (after CI build)
-	@echo "[ok] Release $(IPCPRIMS_RELEASE_TAG) complete"
+release-require-checksummed: release-require-tag ## Internal prerequisite allowing known later-phase files during recovery
+	@node scripts/release-integrity.mjs require-checksummed --dir $(DIST_RELEASE)
+
+release-guard-signed: release-require-tag ## Verify exact signatures, public keys, and any prior remote assets
+	@node scripts/release-integrity.mjs signed --dir $(DIST_RELEASE)
+
+release-guard-uploaded: release-require-tag ## Verify a fresh copy of the complete remote draft
+	@node scripts/release-integrity.mjs uploaded --dir $(DIST_RELEASE)
+
+release-guard-remote: release-require-tag release-guard-tag-version-post ## Verify staged published release and native runtime smoke after publish
+	@node scripts/release-integrity.mjs remote --dir $(DIST_PUBLISHED)

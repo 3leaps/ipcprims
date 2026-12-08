@@ -64,16 +64,24 @@ pub fn run(_args: EnvinfoArgs, format: OutputFormat) -> CliResult<i32> {
 }
 
 fn target_triple() -> String {
-    if let Some(target) = option_env!("IPCPRIMS_BUILD_TARGET") {
-        return target.to_string();
-    }
+    let abi_linux = if cfg!(target_env = "musl") {
+        "musl"
+    } else {
+        "gnu"
+    };
+    let abi_windows = if cfg!(target_env = "gnu") {
+        "gnu"
+    } else {
+        "msvc"
+    };
 
     match (std::env::consts::ARCH, std::env::consts::OS) {
         ("aarch64", "macos") => "aarch64-apple-darwin".to_string(),
         ("x86_64", "macos") => "x86_64-apple-darwin".to_string(),
-        ("aarch64", "linux") => "aarch64-unknown-linux-gnu".to_string(),
-        ("x86_64", "linux") => "x86_64-unknown-linux-gnu".to_string(),
-        ("x86_64", "windows") => "x86_64-pc-windows-msvc".to_string(),
+        ("aarch64", "linux") => format!("aarch64-unknown-linux-{abi_linux}"),
+        ("x86_64", "linux") => format!("x86_64-unknown-linux-{abi_linux}"),
+        ("aarch64", "windows") => format!("aarch64-pc-windows-{abi_windows}"),
+        ("x86_64", "windows") => format!("x86_64-pc-windows-{abi_windows}"),
         (arch, os) => format!("{arch}-unknown-{os}"),
     }
 }

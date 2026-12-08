@@ -54,12 +54,10 @@ try {
 	for (const f of required) {
 		if (!packedFiles.has(f)) fail(`tarball missing ${f}`);
 	}
-	if (![...packedFiles].some((f) => f.startsWith("npm/"))) {
-		fail("tarball missing npm/ platform manifests");
-	}
 	for (const f of packedFiles) {
 		if (
 			f.endsWith(".node") ||
+			f.startsWith("npm/") ||
 			f.startsWith("src/") ||
 			f.startsWith("scripts/")
 		) {
