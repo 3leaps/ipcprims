@@ -17,4 +17,7 @@ windows-x64 = "windows-2025"
 
 [rust]
 msrv = "1.88.0"
+# Host runners (macOS, Windows, non-container Linux, TypeScript prebuilds) via setup-rust.
 stable = "1.98.1"
+# Baked into ghcr.io/fulmenhq/goneat-tools-runner-glibc:v0.5.17 (Linux CLI and FFI container builds).
+container = "1.94.1"

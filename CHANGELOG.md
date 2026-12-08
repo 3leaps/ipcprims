@@ -19,6 +19,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Added typed `peer_evidence()` to Rust streams and peers with source, optional pid, and explicit unavailable reason. Peer evidence is not authentication. Windows remains unavailable.
 - Refreshed compatible Rust lockfile dependencies: `serde_json` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, peer/FFI/schema/CLI JSON parsing); `rustls` (`RUSTSEC-2026-0346`, `RUSTSEC-2026-0347`, `RUSTSEC-2026-0348`, `RUSTSEC-2026-0349`), `rustls-webpki` (`RUSTSEC-2026-0382`), `webpki-root-certs` (`RUSTSEC-2026-0383`), and `url` (`RUSTSEC-2026-0592`) on the `schema` HTTP-resolver path; `tokio` (`RUSTSEC-2026-0386`) on the `async` feature path; `rustix` (`RUSTSEC-2026-0486`) on the CLI path; and non-yanked `pin-project-lite` and `yoke-derive`.
 - Go module minimum version moved from Go 1.21 to Go 1.26.0 (`bindings/go/ipcprims` and root `go.mod`), and embedded LTO bitcode sections are stripped from `libipcprims_ffi.a` archives for Go 1.27+ cgo compatibility.
+- Refreshed CI runner, container, and toolchain pins: host builds (macOS, Windows, TypeScript prebuilds) use Rust 1.98.1 (`MSRV` 1.88.0), while container-built Linux CLI and FFI artifacts use Rust 1.94.1 inside `goneat-tools-runner-glibc` v0.5.17 (preserving the `GLIBC_2.17` ABI floor).
 
 ## [0.2.5] — 2026-08-25
 

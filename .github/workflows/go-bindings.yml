@@ -63,6 +63,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify Linux container compiler
+        shell: bash
+        env:
+          EXPECTED_RUSTC: "1.94.1"  # pin:rust=container
+        run: |
+          set -euo pipefail
+          actual_rustc="$(rustc --version)"
+          echo "$actual_rustc"
+          if [[ "$actual_rustc" != "rustc ${EXPECTED_RUSTC} "* ]]; then
+            echo "error: expected rustc ${EXPECTED_RUSTC}, got: ${actual_rustc}" >&2
+            exit 1
+          fi
       - name: Build FFI
         shell: bash
         run: |

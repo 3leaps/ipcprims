@@ -33,6 +33,7 @@ jobs:
       - name: Lint YAML, shell, workflows, and Makefile
         run: |
           python3 -I -B scripts/check-ci-pins.py check
+          python3 -I -B scripts/test_check_ci_pins.py
           goneat assess --categories lint --check --fail-on medium --ci-summary --log-level warn --output /dev/null
   lint:
     name: Clippy

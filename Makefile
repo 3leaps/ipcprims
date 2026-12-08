@@ -369,6 +369,7 @@ ci-pins-sync: ## Propagate config/ci/pins.toml markers across GitHub workflows
 
 ci-pins-check: ## Verify workflow pins, runner labels, and Rust versions match config/ci/pins.toml
 	@python3 -I -B scripts/check-ci-pins.py check
+	@python3 -I -B scripts/test_check_ci_pins.py
 
 check-windows: check-windows-msvc check-windows-gnu check-windows-arm64-msvc ## Run Windows target cargo checks (no link)
 	@echo "[ok] Windows target checks passed"
@@ -460,7 +461,7 @@ ffi-header: ## Generate C header from ipcprims-ffi
 		exit 1; \
 	fi
 
-FFI_BUILD_RESOLVE_PY := import json,os,sys; msgs=[json.loads(l) for l in sys.stdin]; ok=any(m.get("reason")=="build-finished" and m.get("success") is True for m in msgs); out=[f for m in msgs if m.get("reason")=="compiler-artifact" and m.get("target",{}).get("name") in ("ipcprims_ffi","ipcprims-ffi") and "staticlib" in m.get("target",{}).get("crate_types",[]) for f in m.get("filenames",[]) if f.endswith((".a",".lib"))]; sys.exit(1) if (not ok or len(out)!=1 or not os.path.isfile(out[0])) else print(out[0])
+FFI_BUILD_RESOLVE_PY := import json,os,sys; msgs=[json.loads(l) for l in sys.stdin if l.strip()]; ok=any(m.get("reason")=="build-finished" and m.get("success") is True for m in msgs); out=[f for m in msgs if m.get("reason")=="compiler-artifact" and m.get("target",{}).get("name") in ("ipcprims_ffi","ipcprims-ffi") and "staticlib" in m.get("target",{}).get("crate_types",[]) for f in m.get("filenames",[]) if f.replace("\\","/").rsplit("/",1)[-1] in ("libipcprims_ffi.a","ipcprims_ffi.lib")]; sys.exit(1) if (not ok or len(out)!=1 or not os.path.isfile(out[0])) else print(out[0])
 
 build-ffi: ffi-header ## Build FFI library artifacts
 	@echo "Building ipcprims-ffi..."
