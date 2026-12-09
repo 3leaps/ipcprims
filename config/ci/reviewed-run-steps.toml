@@ -32,7 +32,7 @@
 "scripts/ci-install-decernor.sh" = "09714639e3bba10e7c00e4b11a17716d7ab6810db5b370ac6c3c7e61a463f9cb"
 "scripts/ci-install-yamlprims.sh" = "4339d435054df69299149f088b457350cb409eb1dcac7a59e770ef85424b3d80"
 "scripts/content-check.py" = "1988a94e4245431508df1c8ceb5b9e5db5f8dd2bca3a58cc4966a296d8e8fff5"
-"scripts/deps-check.sh" = "e88c52597e095cfd217a69a9b16b25b7b5cb4f7f5e46509f967a4291fff3a44b"
+"scripts/deps-check.sh" = "a7eb235f5cebd0ac57a2319b3e0def05bc9b4ec3ea18d41e513ae4b4bef4bffe"
 "scripts/dogfood/cli-matrix.sh" = "cd3c0c73a0649ab7ad6d43c4c06010483d691efd00bb32ac8ef1f721fbc1ca14"
 "scripts/npm-release.mjs" = "77cb6c29dbdd66ba8975577b4234b7c17455dc48e3fbea93d9002e30df705e9d"
 "scripts/npm-release.test.mjs" = "2136159bc0ff79f3256e75a6fd0aaf4e0ade217f203b3e2cfbb46b2daeeb4f89"

@@ -133,18 +133,25 @@ sys.exit(1 if bad else 0)'; then
 	fi
 done
 
-# TypeScript: no runtime dependency of any kind in the committed tree, and no
-# prim or fulmen package among devDependencies or package-lock.json.
+# TypeScript: no runtime dependency of any kind in the committed tree (root
+# package or any native platform package), and no prim or fulmen package among
+# devDependencies or package-lock.json.
 if ! python3 -I -c "${policy}"'
-import json, sys
+import glob, json, sys
 bad = []
-pkg = json.load(open("bindings/typescript/package.json"))
-for key in ("dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies"):
-    if pkg.get(key):
-        bad.append(f"bindings/typescript/package.json: {key} must be empty")
-for name in pkg.get("devDependencies", {}):
-    if forbidden(name):
-        bad.append(f"bindings/typescript/package.json: devDependencies {name}")
+ts_manifests = ["bindings/typescript/package.json"]
+platform_manifests = sorted(glob.glob("bindings/typescript/npm/*/package.json"))
+if not platform_manifests:
+    bad.append("bindings/typescript/npm/*/package.json: no platform manifests found")
+ts_manifests.extend(platform_manifests)
+for mpath in ts_manifests:
+    pkg = json.load(open(mpath))
+    for key in ("dependencies", "optionalDependencies", "peerDependencies", "bundleDependencies", "bundledDependencies"):
+        if pkg.get(key):
+            bad.append(f"{mpath}: {key} must be empty")
+    for name in pkg.get("devDependencies", {}):
+        if forbidden(name):
+            bad.append(f"{mpath}: devDependencies {name}")
 lock = json.load(open("bindings/typescript/package-lock.json"))
 for where, entry in lock.get("packages", {}).items():
     if not where:

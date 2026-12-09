@@ -11,7 +11,8 @@ trap 'rm -rf "$scratch"' EXIT
 git -C "$root" archive HEAD Cargo.toml Cargo.lock crates go.mod \
 	bindings/go/ipcprims/go.mod \
 	bindings/typescript/Cargo.toml bindings/typescript/build.rs bindings/typescript/src \
-	bindings/typescript/package.json bindings/typescript/package-lock.json | tar -x -C "$scratch"
+	bindings/typescript/package.json bindings/typescript/package-lock.json \
+	bindings/typescript/npm | tar -x -C "$scratch"
 mkdir -p "$scratch/scripts"
 cp "$root/scripts/deps-check.sh" "$scratch/scripts/"
 chmod +x "$scratch/scripts/deps-check.sh"
@@ -79,6 +80,8 @@ for key in dependencies optionalDependencies peerDependencies bundleDependencies
 	pkg_refused bindings/typescript/package.json "$js_set""; d['$key']={'left-pad':'1'}; json.dump(d,open(p,'w'))" "$key must be empty"
 done
 pkg_refused bindings/typescript/package.json "$js_set""; d.setdefault('devDependencies',{})['@fulmenhq/tsfulmen']='1'; json.dump(d,open(p,'w'))" 'devDependencies @fulmenhq/tsfulmen'
+pkg_refused bindings/typescript/npm/linux-x64-gnu/package.json "$js_set""; d['dependencies']={'@3leaps/sysprims':'0.1.0'}; json.dump(d,open(p,'w'))" 'bindings/typescript/npm/linux-x64-gnu/package.json: dependencies must be empty'
+pkg_refused bindings/typescript/npm/linux-x64-gnu/package.json "$js_set""; d.setdefault('devDependencies',{})['@fulmenhq/tsfulmen']='1'; json.dump(d,open(p,'w'))" 'bindings/typescript/npm/linux-x64-gnu/package.json: devDependencies @fulmenhq/tsfulmen'
 pkg_refused bindings/typescript/package-lock.json "$js_set""; d['packages']['node_modules/@acme/jsonprims']={'version':'1.0.0'}; json.dump(d,open(p,'w'))" 'package-lock.json: node_modules/@acme/jsonprims'
 check || {
 	cat "$scratch/out" >&2
