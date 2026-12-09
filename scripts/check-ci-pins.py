@@ -130,6 +130,7 @@ HASHED_DELEGATED_SCRIPTS: tuple[str, ...] = (
     "scripts/ci-install-decernor.sh",
     "scripts/ci-install-yamlprims.sh",
     "scripts/content-check.py",
+    "scripts/deps-check.sh",
     "scripts/dogfood/cli-matrix.sh",
     "scripts/npm-release.mjs",
     "scripts/npm-release.test.mjs",

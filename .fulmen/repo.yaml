@@ -1,0 +1,26 @@
+# .fulmen/repo.yaml: repository class declaration for ipcprims.
+# Written against crucible docs/standards/repository-classes.md (v0.1.3) and ADR-0018;
+# verified by convention review until contract:taxonomy/v0/repo-declaration.schema.json lands.
+schema: "contract:taxonomy/v0/repo-declaration.schema.json"
+class: prims
+profile: A  # Rust core with generated C-ABI/cgo (Go) and N-API (TypeScript) bindings; pure-Go Profile B planned
+leaf: true  # depends on no other prim or fulmen library; enforced by scripts/deps-check.sh
+category: library
+env_prefix: IPCPRIMS_
+umbrella_prefix: null
+surfaces: [library, cli]
+bindings:
+  rust: shipped  # ipcprims, ipcprims-transport, ipcprims-frame, ipcprims-schema, ipcprims-peer
+  go: shipped  # github.com/3leaps/ipcprims/bindings/go/ipcprims (cgo over prebuilt ipcprims-ffi)
+  typescript: shipped  # @3leaps/ipcprims + 5 platform packages (npm, napi-rs from Rust core)
+  python: planned  # ipcprims (PyPI, PyO3/maturin from Rust core)
+target_registries: [crates_io, go_proxy, npm, pypi]
+extensions:
+  - id: legacy-nested-cgo-module
+    scope: legacy-go-module
+    reason: >-
+      C6: Go cgo binding is an already-tagged nested module at bindings/go/ipcprims with companion tag bindings/go/ipcprims/vX.Y.Z; retained for patch continuity and retired at the Profile B root pure-Go cutover
+  - id: standard-runtime-and-toolchain-env
+    scope: repo
+    reason: >-
+      C3: CLI envinfo reports standard RUST_LOG alongside IPCPRIMS_*; build/CI/release scripts read standard host toolchain and CI variables

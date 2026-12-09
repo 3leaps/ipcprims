@@ -1,5 +1,5 @@
 4c0fbd0db0abfc23519e750c99e25c1c4c607630e63a61d2d061498250778735  .github/actions/setup-rust/action.yml
-49d3e3e4dd78d1d4acc422fa3d84e038897106dee9878a3d854d54ce95056009  .github/workflows/ci.yml
+3f08b88c31a6a5072703e23c8a0d106de7adb04506b387f1194529a644c59cb1  .github/workflows/ci.yml
 879689d8d6702a7a53a8f776a9684e3f76e177e5b5042cb4997c8ddc03ed07d5  .github/workflows/go-bindings.yml
 f283d654e09e018a60882a6480c35ccd259d56f9418e4107a29339b5b9bc49b3  .github/workflows/msrv-matrix.yml
 d5b4430ae57d3660dfdeb78f0b0c34ce9c69c480f971ce9991d62cadbf1e5e7c  .github/workflows/registry-publish.yml

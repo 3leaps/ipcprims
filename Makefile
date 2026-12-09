@@ -17,7 +17,7 @@ endif
 .PHONY: release-require-tag
 .PHONY: all help bootstrap bootstrap-rust-tools bootstrap-force tools goneat-version check check-all test fmt fmt-check lint build clean version install dogfood-cli
 .PHONY: doctor doctor-release doctor-env
-.PHONY: content-check surface-scan workflow-pin pr-final
+.PHONY: content-check deps-check surface-scan workflow-pin pr-final
 .PHONY: check-windows check-windows-msvc check-windows-gnu check-windows-arm64-msvc
 .PHONY: clippy-targets check-unix-clippy
 .PHONY: ffi-header build-ffi go-bindings-sync go-bindings-download go-build go-test ts-build ts-test
@@ -352,7 +352,7 @@ goneat-version: ## Print PATH goneat vs Makefile pin
 	@echo "[ok] goneat: $$(goneat version 2>&1 | head -n1)"
 	@echo "[ok] Makefile GONEAT_VERSION=$(GONEAT_VERSION)"
 
-check: fmt-check lint test content-check release-source-check deny ## Run all quality checks
+check: fmt-check lint test deps-check content-check release-source-check deny ## Run all quality checks
 	@echo "[ok] All quality checks passed"
 
 check-all: check release-plan-check version-check version-tooling-test npm-publish-prereqs-check planning-hygiene surface-scan ## Run all quality and hygiene checks
@@ -363,6 +363,9 @@ surface-scan: ## Public-surface scan (tree, commit messages, PR text, branch) wh
 
 content-check: ## Refuse local paths, private keys, tokens and commit markers in tracked files
 	@$(PYTHON) -I -B scripts/content-check.py
+
+deps-check: ## Verify ipcprims remains a leaf repository (no sibling prims or fulmen dependencies)
+	@./scripts/deps-check.sh
 
 workflow-pin: ## Verify every workflow matches its reviewed digest, CI pins, and read-only policy (needs IPCPRIMS_YAMLPRIMS_BIN)
 	@$(PYTHON) -I -B scripts/release-workflow-pin.py check

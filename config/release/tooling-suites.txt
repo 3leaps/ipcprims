@@ -1,5 +1,6 @@
 check-registry-config
 content-check
+deps-check
 doctor
 host-path-check
 release-anchors

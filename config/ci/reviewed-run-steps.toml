@@ -5,7 +5,7 @@
 
 [files]
 ".github/actions/setup-rust/action.yml" = "4c0fbd0db0abfc23519e750c99e25c1c4c607630e63a61d2d061498250778735"
-".github/workflows/ci.yml" = "49d3e3e4dd78d1d4acc422fa3d84e038897106dee9878a3d854d54ce95056009"
+".github/workflows/ci.yml" = "3f08b88c31a6a5072703e23c8a0d106de7adb04506b387f1194529a644c59cb1"
 ".github/workflows/go-bindings.yml" = "879689d8d6702a7a53a8f776a9684e3f76e177e5b5042cb4997c8ddc03ed07d5"
 ".github/workflows/msrv-matrix.yml" = "f283d654e09e018a60882a6480c35ccd259d56f9418e4107a29339b5b9bc49b3"
 ".github/workflows/registry-publish.yml" = "d5b4430ae57d3660dfdeb78f0b0c34ce9c69c480f971ce9991d62cadbf1e5e7c"
@@ -14,7 +14,7 @@
 ".github/workflows/typescript-napi-prebuilds.yml" = "cb8247fd043b944df8d042ee44cb981ff350e5b9d1bf81c951452404c86c8003"
 
 [delegated_scripts]
-"Makefile" = "754928a8e70b326e5e9d8ffa431af3a863f691f66f542291a0a21a5e13765bf4"
+"Makefile" = "60baf6a98c4711e2efa8dfe4638aaea29baa028d9f11fb2d68ca7bd676aeaaf2"
 "VERSION" = "e959f750e92dbb7614ae28ac96f0a37272caed81d8bbb758791af7bfbb6106a0"
 "bindings/typescript/package.json" = "0d6aeaef07918677b502f3b646e5dde2a7556287ee71400298f56f50528769df"
 "bindings/typescript/scripts/augment-types.mjs" = "83f3f02d6c3b6b5750d375477d784696537866232d0c6db7c4b6dda5917304e5"
@@ -23,7 +23,7 @@
 "bindings/typescript/scripts/platform-packages.test.mjs" = "ff7e2265aec8993c3610848cce42e4f64640eaf664c4c33ff569b6a0d431552f"
 "bindings/typescript/scripts/set-platform-packages.js" = "80e10d056a93055c25c6ab28205e37d446c64db0930af957d2e6f8b84387cbdb"
 "bindings/typescript/scripts/verify-platform-packages.js" = "faa3155e3ed924e8bf232c3f91cb53baa465ec5c58ea11e435673ee1c78f0d56"
-"scripts/check-ci-pins.py" = "98789ad5048d770bd9ba1d01f8da38407ebf81cbb9d3228e8e24cb2fa3076201"
+"scripts/check-ci-pins.py" = "cb6b0c94e0c5eecdd772f4108a23170cc163e32c2652b12ff7c9c8e19305ee54"
 "scripts/check-npm-trust.mjs" = "32913d78244df2bbf4b69441909eefc5318c6bf3dad5a1dd18ae8af7bceab09b"
 "scripts/check-npm-trust.test.mjs" = "9d004a4b5969a448e7ad205fe8d7d714092d01a3eb62e0c9cf6bfadf3ff0b14c"
 "scripts/check-npm-trusted-publish-runtime.sh" = "f34963b46c52133cca913c22a907aea158a77e7c2e2bf26b2b58942f52be8d57"
@@ -32,6 +32,7 @@
 "scripts/ci-install-decernor.sh" = "09714639e3bba10e7c00e4b11a17716d7ab6810db5b370ac6c3c7e61a463f9cb"
 "scripts/ci-install-yamlprims.sh" = "4339d435054df69299149f088b457350cb409eb1dcac7a59e770ef85424b3d80"
 "scripts/content-check.py" = "1988a94e4245431508df1c8ceb5b9e5db5f8dd2bca3a58cc4966a296d8e8fff5"
+"scripts/deps-check.sh" = "a7eb235f5cebd0ac57a2319b3e0def05bc9b4ec3ea18d41e513ae4b4bef4bffe"
 "scripts/dogfood/cli-matrix.sh" = "cd3c0c73a0649ab7ad6d43c4c06010483d691efd00bb32ac8ef1f721fbc1ca14"
 "scripts/npm-release.mjs" = "77cb6c29dbdd66ba8975577b4234b7c17455dc48e3fbea93d9002e30df705e9d"
 "scripts/npm-release.test.mjs" = "2136159bc0ff79f3256e75a6fd0aaf4e0ade217f203b3e2cfbb46b2daeeb4f89"
@@ -78,6 +79,7 @@
 ".github/workflows/ci.yml::license-check::3" = "eb371444d8afb08c5e48cf7a87f027b886a3563c9d19676c05b33e931e1ddd38"
 ".github/workflows/ci.yml::license-check::4" = "e43b2a3e171b1374ca4b0b9c6885134d1ce40a146ed53d874a48af3d81dd08c5"
 ".github/workflows/ci.yml::lint::2" = "af11cf216c93f7d96a499d287ff0e68f63770b05d4c9405cb39c1ba293e25a29"
+".github/workflows/ci.yml::lint::3" = "b89f2ce31d188b49909c69ca942359653d1877bf5b211a0ca172b9296265dd9c"
 ".github/workflows/ci.yml::msrv::2" = "3c6caaac1b69d3f5f7c3f051c4f4d784a8f5b89fe1279899659d9677b366d09f"
 ".github/workflows/ci.yml::planning-hygiene::1" = "07a6c8222bb9f0ca2dca1e95a7ad1180e9d443482249b910f157b7c567a11cfb"
 ".github/workflows/ci.yml::planning-hygiene::2" = "f8b522764fb4cd6f46e2e87c071ad1ba353b29f8829eefd3a760d63b7d4bfd48"
