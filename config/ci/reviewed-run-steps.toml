@@ -5,7 +5,7 @@
 
 [files]
 ".github/actions/setup-rust/action.yml" = "4c0fbd0db0abfc23519e750c99e25c1c4c607630e63a61d2d061498250778735"
-".github/workflows/ci.yml" = "6856a6a68efd7905c4f8489f74e77b8db896c7184b095b6e276dc9346c4185ac"
+".github/workflows/ci.yml" = "49d3e3e4dd78d1d4acc422fa3d84e038897106dee9878a3d854d54ce95056009"
 ".github/workflows/go-bindings.yml" = "879689d8d6702a7a53a8f776a9684e3f76e177e5b5042cb4997c8ddc03ed07d5"
 ".github/workflows/msrv-matrix.yml" = "f283d654e09e018a60882a6480c35ccd259d56f9418e4107a29339b5b9bc49b3"
 ".github/workflows/registry-publish.yml" = "d5b4430ae57d3660dfdeb78f0b0c34ce9c69c480f971ce9991d62cadbf1e5e7c"
@@ -95,7 +95,8 @@
 ".github/workflows/ci.yml::typescript-bindings::6" = "a009a7652da0844a74126c5af5120c2dd2b97697c51b0a683e128aea1010f0e7"
 ".github/workflows/ci.yml::typescript-bindings::7" = "7920eba39da6a72ff87d532276ba2aa27db1fa4995dbe5f0ac1b73520aff3f14"
 ".github/workflows/ci.yml::version-check::3" = "534c849a84eb5ef1b341494dbbccbf15be487e5022c1bd17217a1110db8e58e4"
-".github/workflows/ci.yml::version-check::4" = "954a1bdf123f9cdca10d22c369731c1949342e7469baed5f52a699c944330196"
+".github/workflows/ci.yml::version-check::4" = "8911b127aa4ab904c8c5ca80f5b9728d94ce80316f42472299e630f0398f64e6"
+".github/workflows/ci.yml::version-check::5" = "954a1bdf123f9cdca10d22c369731c1949342e7469baed5f52a699c944330196"
 ".github/workflows/ci.yml::windows-clippy::2" = "c45a7f555745f7017abad77adafa827fef414fcaca658805cb8e2696452247e5"
 ".github/workflows/ci.yml::windows-clippy::3" = "83f6e650f8d4383fa2fe8ec96f465e864a7a061fe55a1d66b0fb60e5afab5f6a"
 ".github/workflows/ci.yml::windows-cross-check::2" = "9fdb4d86e49ff43ae41eeeca89446c4a707a4e57dffb43fc512f73af8b98d8a3"

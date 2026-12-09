@@ -431,6 +431,8 @@ jobs:
           toolchain: "1.98.1"  # pin:rust=stable
       - name: Install cargo-edit
         run: cargo install cargo-edit --version "${CARGO_EDIT_VERSION}" --locked
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
       - name: Check version pack and release controls
         run: |
           node scripts/version-pack.mjs check
