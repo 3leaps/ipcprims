@@ -14,7 +14,7 @@
     },
     "go": {
       "disposition": "publish",
-      "lock_phase": "resolved"
+      "lock_phase": "pre_build"
     },
     "typescript": {
       "disposition": "publish"
