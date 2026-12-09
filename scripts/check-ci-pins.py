@@ -100,8 +100,6 @@ ALLOWED_EXTERNAL_ACTIONS = frozenset(
         "golangci/golangci-lint-action",
         "goto-bus-stop/setup-zig",
         "msys2/setup-msys2",
-        "peter-evans/create-pull-request",
-        "softprops/action-gh-release",
     }
 )
 
@@ -120,13 +118,44 @@ HASHED_DELEGATED_SCRIPTS: tuple[str, ...] = (
     "bindings/typescript/scripts/augment-types.mjs",
     "bindings/typescript/scripts/check-export-drift.mjs",
     "bindings/typescript/scripts/check-pack.mjs",
+    "bindings/typescript/scripts/platform-packages.test.mjs",
+    "bindings/typescript/scripts/set-platform-packages.js",
+    "bindings/typescript/scripts/verify-platform-packages.js",
     "scripts/check-ci-pins.py",
-    "scripts/check-npm-publish-prereqs.sh",
+    "scripts/check-npm-trust.mjs",
+    "scripts/check-npm-trust.test.mjs",
+    "scripts/check-npm-trusted-publish-runtime.sh",
     "scripts/check-planning-hygiene.sh",
-    "scripts/check-version.sh",
+    "scripts/ci-extract-yamlprims.py",
+    "scripts/ci-install-decernor.sh",
+    "scripts/ci-install-yamlprims.sh",
+    "scripts/content-check.py",
     "scripts/dogfood/cli-matrix.sh",
+    "scripts/npm-release.mjs",
+    "scripts/npm-release.test.mjs",
+    "scripts/release-decernor.sh",
+    "scripts/release-gh.sh",
+    "scripts/release-guard-tag-version.sh",
+    "scripts/release-integrity.mjs",
+    "scripts/release-integrity.test.mjs",
+    "scripts/release-materialize-tag-messages.mjs",
+    "scripts/release-restore-tag-ref.sh",
+    "scripts/release-source-check.py",
+    "scripts/release-stage-published.sh",
+    "scripts/release-tag-common.sh",
+    "scripts/release-tag-set.mjs",
+    "scripts/release-validate-pin.sh",
+    "scripts/release-workflow-pin.py",
     "scripts/strip-ffi-bitcode.sh",
     "scripts/test_check_ci_pins.py",
+    "scripts/verify-pinned-tag.sh",
+    "scripts/verify-public-keys.sh",
+    "scripts/verify-signatures.sh",
+    "scripts/version-pack.mjs",
+    "scripts/version-pack.test.mjs",
+    "scripts/workflow-permissions.test.sh",
+    "scripts/workflow_yaml.py",
+    "scripts/yaml_json.py",
 )
 SELF_CHECKER_SCRIPTS = frozenset(
     {"scripts/check-ci-pins.py", "scripts/test_check_ci_pins.py"}
@@ -1610,7 +1639,12 @@ def _check_external_action_inputs(
                 f"{rel}:{line_no}: `actions/download-artifact` requires a clean relative `with.path`"
             )
     elif slug_norm == "actions/upload-artifact":
-        extra_ua = set(with_ci.keys()) - {"name", "path"}
+        extra_ua = set(with_ci.keys()) - {
+            "if-no-files-found",
+            "name",
+            "path",
+            "retention-days",
+        }
         if extra_ua:
             errors.append(
                 f"{rel}:{line_no}: unsupported `actions/upload-artifact` inputs {sorted(extra_ua)}"
@@ -1625,41 +1659,21 @@ def _check_external_action_inputs(
             errors.append(
                 f"{rel}:{line_no}: `actions/upload-artifact` requires a clean relative `with.path`"
             )
+        inff = with_ci.get("if-no-files-found")
+        if inff is not None and inff.value.strip() != "error":
+            errors.append(
+                f"{rel}:{line_no}: `actions/upload-artifact` `with.if-no-files-found` must be `error`"
+            )
+        rdays = with_ci.get("retention-days")
+        if rdays is not None and not re.match(r"^[1-9][0-9]*$", rdays.value.strip()):
+            errors.append(
+                f"{rel}:{line_no}: `actions/upload-artifact` `with.retention-days` must be a positive integer"
+            )
     elif slug_norm == "msys2/setup-msys2":
         extra_ms = set(with_ci.keys()) - {"install", "msystem", "path-type", "update"}
         if extra_ms:
             errors.append(
                 f"{rel}:{line_no}: unsupported `msys2/setup-msys2` inputs {sorted(extra_ms)}"
-            )
-    elif slug_norm == "peter-evans/create-pull-request":
-        extra_pr = set(with_ci.keys()) - {
-            "base",
-            "body",
-            "branch",
-            "commit-message",
-            "delete-branch",
-            "title",
-            "token",
-        }
-        if extra_pr:
-            errors.append(
-                f"{rel}:{line_no}: unsupported `peter-evans/create-pull-request` inputs {sorted(extra_pr)}"
-            )
-        base_n = with_ci.get("base")
-        if base_n is None or base_n.value.strip() != "main":
-            errors.append(
-                f"{rel}:{line_no}: `peter-evans/create-pull-request` `with.base` must be `main`"
-            )
-    elif slug_norm == "softprops/action-gh-release":
-        extra_rel = set(with_ci.keys()) - {"body", "draft", "files"}
-        if extra_rel:
-            errors.append(
-                f"{rel}:{line_no}: unsupported `softprops/action-gh-release` inputs {sorted(extra_rel)}"
-            )
-        dr = with_ci.get("draft")
-        if dr is None or dr.value.strip().lower() != "true":
-            errors.append(
-                f"{rel}:{line_no}: `softprops/action-gh-release` `with.draft` must be `true`"
             )
 
 

@@ -1,6 +1,8 @@
 name: TypeScript Bindings
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 env:
   CARGO_TERM_COLOR: always
 jobs:
@@ -29,7 +31,7 @@ jobs:
           node-version: "22.23.4"
       - name: Install Node dependencies
         working-directory: bindings/typescript
-        run: npm install
+        run: npm ci --ignore-scripts
       - name: Test
         working-directory: bindings/typescript
         run: npm test
@@ -77,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           . "$HOME/.cargo/env"
-          npm install
+          npm ci --ignore-scripts
       - name: Test
         working-directory: bindings/typescript
         shell: bash

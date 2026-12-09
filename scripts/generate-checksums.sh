@@ -1,73 +1,75 @@
 #!/usr/bin/env bash
-# Generate SHA256SUMS and SHA512SUMS checksum manifests
-# Usage: generate-checksums.sh [dir]
-#
-# Creates checksums for all release artifacts (excludes signatures and checksum files)
+# Generate exact SHA256/SHA512 manifests for one immutable release payload.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 DIR=${1:-dist/release}
-
-if [ ! -d "$DIR" ]; then
-	echo "Error: Directory $DIR does not exist"
+TAG=${2:-${IPCPRIMS_RELEASE_TAG:-}}
+[ -d "$DIR" ] || {
+	echo "Error: Directory $DIR does not exist" >&2
 	exit 1
-fi
-
+}
+[ -n "$TAG" ] && [ "$TAG" != v ] || {
+	echo "Error: release tag is required" >&2
+	exit 1
+}
+VERSION=${TAG#v}
 cd "$DIR"
 
-echo "Generating checksums in $DIR..."
-
-# Files to checksum: archives, headers, libraries, SBOM/metadata, licenses, release notes
-# Exclude: checksum files, signatures, public keys
-CHECKSUM_PATTERNS=(
-	'*.tar.gz'
-	'*.zip'
-
-	# Standalone headers (FFI)
-	'*.h'
-
-	# Standalone libraries (FFI)
-	'*.a'
-	'*.lib'
-	'*.so'
-	'*.dylib'
-	'*.dll'
-
-	# Metadata
-	'*.json'
-	'LICENSE-*'
-
-	# Human-readable release notes (when copied into dist/release)
-	'release-notes-*.md'
-)
-
-# Build find patterns
-FIND_ARGS=()
-for pattern in "${CHECKSUM_PATTERNS[@]}"; do
-	if [ ${#FIND_ARGS[@]} -gt 0 ]; then
-		FIND_ARGS+=("-o")
+# The notes and the fingerprint anchors come from the tagged commit, staged
+# before the manifests so the signed checksums cover them.
+for required in "release-notes-${TAG}.md" expected-fingerprints.txt expected-fingerprints.ndjson; do
+	if [ ! -f "$required" ] || [ -L "$required" ]; then
+		echo "Error: $required not in $DIR" >&2
+		echo "Copy notes and anchors before checksums:" >&2
+		echo "  make release-notes" >&2
+		echo "  make release-stage-anchors" >&2
+		exit 1
 	fi
-	FIND_ARGS+=("-name" "$pattern")
 done
 
-# Generate SHA256SUMS
-find . -maxdepth 1 -type f \( "${FIND_ARGS[@]}" \) \
-	! -name 'SHA*' \
-	! -name '*.minisig' \
-	! -name '*.asc' \
-	! -name '*.pub' \
-	-print0 | sort -z | xargs -0 shasum -a 256 >SHA256SUMS
-
-echo "Generated SHA256SUMS:"
-cat SHA256SUMS
-
-# Generate SHA512SUMS
-find . -maxdepth 1 -type f \( "${FIND_ARGS[@]}" \) \
-	! -name 'SHA*' \
-	! -name '*.minisig' \
-	! -name '*.asc' \
-	! -name '*.pub' \
-	-print0 | sort -z | xargs -0 shasum -a 512 >SHA512SUMS
-
-echo ""
-echo "Generated SHA512SUMS"
-echo "[ok] Checksums generated"
+EXPECTED=(
+	LICENSE-APACHE LICENSE-MIT
+	"release-notes-${TAG}.md"
+	expected-fingerprints.txt expected-fingerprints.ndjson
+	ipcprims.h
+	"ipcprims-ffi-${VERSION}-libs.tar.gz"
+	"sbom-${VERSION}.cdx.json"
+	"ipcprims-${VERSION}-darwin-amd64.tar.gz"
+	"ipcprims-${VERSION}-darwin-arm64.tar.gz"
+	"ipcprims-${VERSION}-linux-amd64-musl.tar.gz"
+	"ipcprims-${VERSION}-linux-amd64.tar.gz"
+	"ipcprims-${VERSION}-linux-arm64-musl.tar.gz"
+	"ipcprims-${VERSION}-linux-arm64.tar.gz"
+	"ipcprims-${VERSION}-windows-amd64.zip"
+	"ipcprims-${VERSION}-windows-arm64.zip"
+)
+if git -C "$ROOT" rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null 2>&1; then
+	inv_out="$(
+		cd "$ROOT" && node --input-type=module - "$ROOT" "$TAG" <<'EOF'
+import { inventoryForTag } from "./scripts/release-integrity.mjs";
+const [, , root, tag] = process.argv;
+for (const name of inventoryForTag(root, tag).base) console.log(name);
+EOF
+	)"
+	EXPECTED=()
+	if [ -n "$inv_out" ]; then
+		while IFS= read -r item; do
+			[ -n "$item" ] && EXPECTED+=("$item")
+		done <<<"$inv_out"
+	fi
+fi
+printf '%s\n' "${EXPECTED[@]}" | LC_ALL=C sort >.expected-release-files
+find . -maxdepth 1 -type f ! -name '.expected-release-files' ! -name '.actual-release-files' ! -name 'SHA256SUMS' ! -name 'SHA512SUMS' -printf '%f\n' 2>/dev/null | LC_ALL=C sort >.actual-release-files || {
+	find . -maxdepth 1 -type f ! -name '.expected-release-files' ! -name '.actual-release-files' ! -name 'SHA256SUMS' ! -name 'SHA512SUMS' -exec basename {} \; | LC_ALL=C sort >.actual-release-files
+}
+if ! cmp -s .expected-release-files .actual-release-files; then
+	echo "Error: release payload inventory is incomplete or contains leftovers" >&2
+	diff -u .expected-release-files .actual-release-files >&2 || true
+	rm -f .expected-release-files .actual-release-files
+	exit 1
+fi
+rm -f .expected-release-files .actual-release-files
+printf '%s\n' "${EXPECTED[@]}" | LC_ALL=C sort | xargs shasum -a 256 >SHA256SUMS
+printf '%s\n' "${EXPECTED[@]}" | LC_ALL=C sort | xargs shasum -a 512 >SHA512SUMS
+printf '%s\n' "[ok] Exact checksum manifests generated for ${TAG}"

@@ -64,18 +64,11 @@ pub fn run(_args: EnvinfoArgs, format: OutputFormat) -> CliResult<i32> {
 }
 
 fn target_triple() -> String {
-    if let Some(target) = option_env!("IPCPRIMS_BUILD_TARGET") {
-        return target.to_string();
-    }
-
-    match (std::env::consts::ARCH, std::env::consts::OS) {
-        ("aarch64", "macos") => "aarch64-apple-darwin".to_string(),
-        ("x86_64", "macos") => "x86_64-apple-darwin".to_string(),
-        ("aarch64", "linux") => "aarch64-unknown-linux-gnu".to_string(),
-        ("x86_64", "linux") => "x86_64-unknown-linux-gnu".to_string(),
-        ("x86_64", "windows") => "x86_64-pc-windows-msvc".to_string(),
-        (arch, os) => format!("{arch}-unknown-{os}"),
-    }
+    option_env!("IPCPRIMS_BUILD_TARGET")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("unknown")
+        .to_string()
 }
 
 fn print_envinfo(output: &EnvInfoOutput, format: OutputFormat) {
@@ -151,8 +144,11 @@ mod tests {
     }
 
     #[test]
-    fn target_looks_like_triple() {
+    fn target_reports_build_triple_or_unknown() {
         let target = target_triple();
-        assert!(target.split('-').count() >= 3);
+        assert!(
+            target == "unknown" || target.split('-').count() >= 3,
+            "unexpected target value: {target}"
+        );
     }
 }

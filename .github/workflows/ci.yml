@@ -13,6 +13,7 @@ env:
   RUSTFLAGS: "-Dwarnings"
   CBINDGEN_VERSION: "0.29.2"
   CARGO_AUDIT_VERSION: "0.22.2"
+  CARGO_EDIT_VERSION: "0.13.8"
 # NOTE: MSRV and (future) Miri checks are available locally via `make msrv` / `make miri`.
 # Workspace MSRV: 1.88.0 (workspace Cargo.toml)
 jobs:
@@ -30,10 +31,16 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make fmt-check
+      - name: Install pinned yamlprims CLI
+        run: bash scripts/ci-install-yamlprims.sh python3
       - name: Lint YAML, shell, workflows, and Makefile
         run: |
           python3 -I -B scripts/check-ci-pins.py check
           python3 -I -B scripts/test_check_ci_pins.py
+          python3 -I -B scripts/release-workflow-pin.py check
+          bash scripts/workflow-permissions.test.sh
+          python3 -I -B scripts/content-check.py
+          python3 -I -B scripts/release-source-check.py HEAD
           goneat assess --categories lint --check --fail-on medium --ci-summary --log-level warn --output /dev/null
   lint:
     name: Clippy
@@ -363,7 +370,7 @@ jobs:
       - name: Build NAPI crate
         run: cargo build -p ipcprims-napi
       - name: Install TS dependencies
-        run: cd bindings/typescript && npm install
+        run: cd bindings/typescript && npm ci --ignore-scripts
       - name: Build native addon
         run: cd bindings/typescript && npm run build:native
       - name: Run tests
@@ -414,8 +421,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - name: Check version consistency
-        run: ./scripts/check-version.sh
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38  # v6
+        with:
+          node-version: "22.23.4"
+      - name: Install Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          toolchain: "1.98.1"  # pin:rust=stable
+      - name: Install cargo-edit
+        run: cargo install cargo-edit --version "${CARGO_EDIT_VERSION}" --locked
+      - name: Install minisign
+        run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Check version pack and release controls
+        run: |
+          node scripts/version-pack.mjs check
+          node --test \
+            scripts/version-pack.test.mjs \
+            scripts/release-integrity.test.mjs \
+            scripts/npm-release.test.mjs \
+            scripts/check-npm-trust.test.mjs \
+            bindings/typescript/scripts/platform-packages.test.mjs
   planning-hygiene:
     name: Planning Hygiene
     runs-on: ubuntu-24.04  # pin:runner=linux-x64
@@ -426,4 +452,4 @@ jobs:
       - name: Check no tracked planning-plane references
         run: bash scripts/check-planning-hygiene.sh
       - name: Check npm trusted-publishing prerequisites
-        run: ./scripts/check-npm-publish-prereqs.sh
+        run: bash scripts/check-npm-trusted-publish-runtime.sh
