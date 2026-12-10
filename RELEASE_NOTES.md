@@ -6,6 +6,30 @@
 
 ---
 
+## v0.2.6 — 2026-12-09
+
+Patch release refreshing workspace dependencies for security advisories, adding macOS peer evidence parity, hardening CI/release workflows to read-only provenance tooling, and declaring repository taxonomy metadata.
+
+### Highlights
+
+- **Security lockfile refresh**: Updated compatible Rust dependencies (`serde_json`, `rustls`, `rustls-webpki`, `webpki-root-certs`, `url`, `tokio`, `rustix`, and non-yanked `pin-project-lite`/`yoke-derive`). The TLS/HTTP advisories apply to the optional `schema` HTTP-resolver path, not the UDS/named-pipe peer transport.
+- **macOS peer evidence parity**: `peer_credentials()` now returns `Some((uid, gid, pid))` on macOS when `getpeereid` and `LOCAL_PEERPID` succeed, alongside the additive typed `peer_evidence()` accessor. Peer evidence is an observation, not authentication.
+- **Go 1.26.0 & Go 1.27+ cgo compatibility**: Bumped minimum Go version to 1.26.0 and stripped embedded LTO bitcode from `libipcprims_ffi.a`.
+- **Read-only workflows, release provenance, & repo declaration**: Hardened all GitHub Actions workflows to `permissions: contents: read`, ported release provenance tooling, added `.fulmen/repo.yaml` + `scripts/deps-check.sh`, and corrected the license trailer (North Carolina LLC).
+
+### Compatibility
+
+- **Rust / Go / Node**: MSRV remains 1.88.0; Go minimum is now 1.26.0; Node.js floor remains 20+; Linux `GLIBC_2.17` ABI floor is preserved.
+- **Downstream lockfiles**: Refreshing `Cargo.lock` updates repo-built artifacts and CI; downstream Rust consumers with their own `Cargo.lock` should run `cargo update`.
+
+### Known Issues
+
+- **NAPI-RS major update deferred**: `@napi-rs/cli` 3.x and Rust `napi`/`napi-derive` 3.x remain on 2.x.
+
+Full release details: [docs/releases/v0.2.6.md](docs/releases/v0.2.6.md)
+
+---
+
 ## v0.2.5 — 2026-08-25
 
 Patch release for TypeScript package interoperability and SchemaRegistry guidance.
@@ -50,30 +74,3 @@ Patch release for a compatible Rust lockfile refresh, including `h2` 0.4.18 on t
 - **Transitive dep duplication**: `getrandom` (0.2 + 0.3) and `hashbrown` (0.16 + 0.17) remain via the `jsonschema`/HTTP/TLS graph.
 
 Full release details: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)
-
----
-
-## v0.2.3 — 2026-07-07
-
-Fast-follow release for dependency hygiene, MSRV alignment, and TypeScript runtime floor cleanup after v0.2.2.
-
-### Highlights
-
-- **Rust MSRV 1.88.0**: Workspace metadata, CI MSRV gates, `make msrv`, and docs now use Rust 1.88.0 consistently.
-- **Schema validation refresh**: `jsonschema` moved to 0.46.10 with explicit `resolve-http`, `resolve-file`, and `tls-ring` features to retain the ring-backed TLS posture.
-- **Node runtime floor**: TypeScript bindings now declare Node.js `>=20`.
-- **TypeScript 6**: TypeScript dev tooling moved to 6.0.3 with TS 6-compatible module resolution/test emit config.
-- **Dependency hygiene**: Rust lockfile refreshed within compatible constraints; CLI `envinfo` now reports `jsonschema` 0.46.
-
-### Compatibility
-
-- **Rust**: MSRV is now 1.88.0.
-- **Node.js**: TypeScript package runtime floor is now Node.js 20+.
-- **Schema validation**: `jsonschema` 0.46 may tighten behavior for schemas or instances that older validation accepted.
-
-### Known Issues
-
-- **NAPI-RS major update deferred**: `@napi-rs/cli` 3.x and Rust `napi`/`napi-derive` 3.x need source/workflow migration and remain on 2.x for this release.
-- **Transitive dep duplication**: `getrandom` (0.2 + 0.3) and `hashbrown` (0.16 + 0.17) remain via the current `jsonschema`/HTTP/TLS graph. No functional impact.
-
-Full release details: [docs/releases/v0.2.3.md](docs/releases/v0.2.3.md)

@@ -278,15 +278,15 @@ The `@3leaps/ipcprims` package (Node-API) ships an explicit dual CommonJS/ESM su
 
 ## Platform Support
 
-| Platform            | Target                       | Transport        | Status                   |
-| ------------------- | ---------------------------- | ---------------- | ------------------------ |
-| Linux x64 (glibc)   | `x86_64-unknown-linux-gnu`   | UDS (abstract)   | Primary                  |
-| Linux x64 (musl)    | `x86_64-unknown-linux-musl`  | UDS (abstract)   | Primary                  |
-| Linux arm64 (glibc) | `aarch64-unknown-linux-gnu`  | UDS (abstract)   | Primary                  |
-| Linux arm64 (musl)  | `aarch64-unknown-linux-musl` | UDS (abstract)   | Primary                  |
-| macOS arm64         | `aarch64-apple-darwin`       | UDS (filesystem) | Supported                |
-| Windows x64         | `x86_64-pc-windows-msvc`     | Named pipes      | Supported (sync + async) |
-| Windows ARM64       | `aarch64-pc-windows-msvc`    | Named pipes      | Supported (sync + async) |
+| Platform            | Target                       | Transport        | Peer Evidence         | Status                   |
+| ------------------- | ---------------------------- | ---------------- | --------------------- | ------------------------ |
+| Linux x64 (glibc)   | `x86_64-unknown-linux-gnu`   | UDS (abstract)   | Supported             | Primary                  |
+| Linux x64 (musl)    | `x86_64-unknown-linux-musl`  | UDS (abstract)   | Supported             | Primary                  |
+| Linux arm64 (glibc) | `aarch64-unknown-linux-gnu`  | UDS (abstract)   | Supported             | Primary                  |
+| Linux arm64 (musl)  | `aarch64-unknown-linux-musl` | UDS (abstract)   | Supported             | Primary                  |
+| macOS arm64         | `aarch64-apple-darwin`       | UDS (filesystem) | Supported             | Supported                |
+| Windows x64         | `x86_64-pc-windows-msvc`     | Named pipes      | Unavailable (planned) | Supported (sync + async) |
+| Windows ARM64       | `aarch64-pc-windows-msvc`    | Named pipes      | Unavailable (planned) | Supported (sync + async) |
 
 ## Development
 

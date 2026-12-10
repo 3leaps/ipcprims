@@ -13,13 +13,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-12-09
+
+Patch release refreshing workspace dependencies for security advisories, adding macOS peer evidence parity, hardening CI/release workflows to read-only provenance tooling, and declaring repository taxonomy metadata.
+
 ### Changed
 
+- Refreshed compatible Rust lockfile dependencies: `serde_json` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, peer/FFI/schema/CLI JSON parsing); `rustls` (`RUSTSEC-2026-0346`, `RUSTSEC-2026-0347`, `RUSTSEC-2026-0348`, `RUSTSEC-2026-0349`), `rustls-webpki` (`RUSTSEC-2026-0382`), `webpki-root-certs` (`RUSTSEC-2026-0383`), `url` (`RUSTSEC-2026-0592`), and `RUSTSEC-2026-0285` on the `schema` HTTP-resolver path; `tokio` (`RUSTSEC-2026-0386`) on the `async` feature path; `rustix` (`RUSTSEC-2026-0486`) on the CLI path; and non-yanked `pin-project-lite` and `yoke-derive`.
 - macOS sync and async Unix streams now return peer uid/gid/pid from `getpeereid` and `LOCAL_PEERPID` when all three are available. Previously `peer_credentials()` returned `None` on macOS; it still returns `None` if the pid cannot be observed. Linux tuple behavior is unchanged.
 - Added typed `peer_evidence()` to Rust streams and peers with source, optional pid, and explicit unavailable reason. Peer evidence is not authentication. Windows remains unavailable.
-- Refreshed compatible Rust lockfile dependencies: `serde_json` (`RUSTSEC-2026-0649`, `RUSTSEC-2026-0650`, peer/FFI/schema/CLI JSON parsing); `rustls` (`RUSTSEC-2026-0346`, `RUSTSEC-2026-0347`, `RUSTSEC-2026-0348`, `RUSTSEC-2026-0349`), `rustls-webpki` (`RUSTSEC-2026-0382`), `webpki-root-certs` (`RUSTSEC-2026-0383`), and `url` (`RUSTSEC-2026-0592`) on the `schema` HTTP-resolver path; `tokio` (`RUSTSEC-2026-0386`) on the `async` feature path; `rustix` (`RUSTSEC-2026-0486`) on the CLI path; and non-yanked `pin-project-lite` and `yoke-derive`.
 - Go module minimum version moved from Go 1.21 to Go 1.26.0 (`bindings/go/ipcprims` and root `go.mod`), and embedded LTO bitcode sections are stripped from `libipcprims_ffi.a` archives for Go 1.27+ cgo compatibility.
 - Refreshed CI runner, container, and toolchain pins: host builds (macOS, Windows, TypeScript prebuilds) use Rust 1.98.1 (`MSRV` 1.88.0), while container-built Linux CLI and FFI artifacts use Rust 1.94.1 inside `goneat-tools-runner-glibc` v0.5.17 (preserving the `GLIBC_2.17` ABI floor).
+- Hardened GitHub Actions workflows to read-only (`permissions: contents: read`) with isolated npm OIDC publishing (`registry-publish.yml`) and ported operator-driven release provenance tooling.
+- Added `.fulmen/repo.yaml` repository class declaration (`class: prims`, `profile: A`, `leaf: true`) and `scripts/deps-check.sh` leaf dependency guard in `Makefile` and CI.
 - Corrected the state of organization in the license trailer (North Carolina LLC).
 
 ## [0.2.5] — 2026-08-25
@@ -251,7 +257,8 @@ First functional release. Transport, framing, schema validation, peer management
 - Transitive dependency duplication: `getrandom` (0.2 + 0.3) and `windows-sys` (0.60 + 0.61) via `jsonschema` dependency tree. No functional impact; tracked for supply chain awareness.
 - `cbindgen.toml` is present as a placeholder; the `ffi/` crate does not exist yet. Shipped in v0.1.1.
 
-[Unreleased]: https://github.com/3leaps/ipcprims/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/3leaps/ipcprims/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/3leaps/ipcprims/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/3leaps/ipcprims/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/3leaps/ipcprims/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/3leaps/ipcprims/compare/v0.2.2...v0.2.3

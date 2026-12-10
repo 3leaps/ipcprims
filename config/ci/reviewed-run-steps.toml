@@ -15,8 +15,8 @@
 
 [delegated_scripts]
 "Makefile" = "60baf6a98c4711e2efa8dfe4638aaea29baa028d9f11fb2d68ca7bd676aeaaf2"
-"VERSION" = "e959f750e92dbb7614ae28ac96f0a37272caed81d8bbb758791af7bfbb6106a0"
-"bindings/typescript/package.json" = "0d6aeaef07918677b502f3b646e5dde2a7556287ee71400298f56f50528769df"
+"VERSION" = "be3c6d2c6c406a64d44f0b6464a887e290416dd90c524094485b1be00936d6d7"
+"bindings/typescript/package.json" = "d98a857e00049760b5e472a35484b0a2b77eaec8624805d7b253991fa86fd28e"
 "bindings/typescript/scripts/augment-types.mjs" = "83f3f02d6c3b6b5750d375477d784696537866232d0c6db7c4b6dda5917304e5"
 "bindings/typescript/scripts/check-export-drift.mjs" = "8f4816e66dd699d664359fa68ed8548b65033f320e517eb1b09f4cbafa0685ea"
 "bindings/typescript/scripts/check-pack.mjs" = "c5c42419847955df205a89fd71e0f348ee3915fcb2b7381dcd47e736f1868ae9"
