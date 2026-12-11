@@ -6,6 +6,20 @@
 
 ---
 
+## v0.2.7 — 2026-12-11
+
+Patch release superseding unpublished `v0.2.6` tag with release-workflow tag verification and shell-formatting fixes; ships all `v0.2.6` security, macOS peer evidence, and tooling updates (Go module retains `bindings/go/ipcprims/v0.2.6`).
+
+### Highlights
+
+- **Release workflow tag verification**: `scripts/verify-pinned-tag.sh` now resolves `RELEASE_DECERNOR_BIN` from `IPCPRIMS_DECERNOR_BIN` when invoked directly by release workflows.
+- **Shell formatting & checklist**: Aligned release-script conditionals across `shfmt` versions and documented `NPM_CONFIG_OTP` for `make release-check-npm-trust`.
+- **Carried forward from v0.2.6**: Full Rust lockfile advisory refresh, macOS `peer_credentials()` / `peer_evidence()` parity (peer evidence is an observation, not authentication), Go 1.26.0 + LTO-bitcode-stripped archives (`bindings/go/ipcprims/v0.2.6`), read-only workflows, `.fulmen/repo.yaml` + leaf dependency guard, and North Carolina LLC license trailer.
+
+Full release details: [docs/releases/v0.2.7.md](docs/releases/v0.2.7.md)
+
+---
+
 ## v0.2.6 — 2026-12-09
 
 Patch release refreshing workspace dependencies for security advisories, adding macOS peer evidence parity, hardening CI/release workflows to read-only provenance tooling, and declaring repository taxonomy metadata.
@@ -49,28 +63,3 @@ Patch release for TypeScript package interoperability and SchemaRegistry guidanc
 - **NAPI-RS major update deferred**: `@napi-rs/cli` 3.x and Rust `napi`/`napi-derive` 3.x remain on 2.x.
 
 Full release details: [docs/releases/v0.2.5.md](docs/releases/v0.2.5.md)
-
----
-
-## v0.2.4 — 2026-08-21
-
-Patch release for a compatible Rust lockfile refresh, including `h2` 0.4.18 on the schema HTTP resolver path.
-
-### Highlights
-
-- **Compatible lockfile refresh**: workspace `Cargo.lock` updated within existing constraints, including `h2` 0.4.18.
-- **Schema HTTP path only**: `h2` is reached via `jsonschema` → `reqwest`. UDS and named-pipe peer transport are unchanged.
-- **Go Bindings Prep required**: rebuild Go prebuilts for this cut even if FFI source did not change; the workflow builds `--locked`.
-
-### Compatibility
-
-- **Rust / Node**: MSRV remains 1.88.0. TypeScript runtime floor remains Node.js 20+.
-- **Downstream lockfiles**: this does not force consumers with their own `Cargo.lock` to take the new `h2`. It fixes repo-built artifacts and CI.
-- **Held**: `jsonschema` 0.46.10, rustls 0.23.x, napi 2.16.x.
-
-### Known Issues
-
-- **NAPI-RS major update deferred**: `@napi-rs/cli` 3.x and Rust `napi`/`napi-derive` 3.x remain on 2.x.
-- **Transitive dep duplication**: `getrandom` (0.2 + 0.3) and `hashbrown` (0.16 + 0.17) remain via the `jsonschema`/HTTP/TLS graph.
-
-Full release details: [docs/releases/v0.2.4.md](docs/releases/v0.2.4.md)

@@ -41,9 +41,9 @@ if not re.fullmatch('[0-9A-F]{40}', g.get('fingerprint', '')) or not re.fullmatc
 if lines != ['gpg ' + g['fingerprint'], 'minisign ' + m['fingerprint']]:
     raise SystemExit('error: anchor text and records differ')
 PY
-"$RELEASE_DECERNOR_BIN" fingerprint verify --anchors "$txt" --anchors-ndjson "$ndjson" \
-	--gpg "$asc" --minisign "$pub" >/dev/null || {
+if ! "$RELEASE_DECERNOR_BIN" fingerprint verify --anchors "$txt" --anchors-ndjson "$ndjson" \
+	--gpg "$asc" --minisign "$pub" >/dev/null; then
 	echo 'error: decernor does not verify the public exports against the anchors' >&2
 	exit 1
-}
+fi
 echo '[ok] public exports verify against the committed anchors'

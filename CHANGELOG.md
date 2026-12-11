@@ -13,6 +13,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-12-11
+
+Patch release superseding `v0.2.6` (unpublished tag) with release-workflow tag verification and shell-formatting fixes; carries forward all `v0.2.6` security, macOS peer evidence, and tooling updates.
+
+### Fixed
+
+- `scripts/verify-pinned-tag.sh` now resolves `RELEASE_DECERNOR_BIN` from `IPCPRIMS_DECERNOR_BIN` via `scripts/release-decernor.sh` when called directly by release workflows (`release.yml`, `registry-publish.yml`, `typescript-napi-prebuilds.yml`).
+- Made three multi-line conditionals in release scripts format identically across `shfmt` versions, and documented `NPM_CONFIG_OTP` for `make release-check-npm-trust` in `RELEASE_CHECKLIST.md`.
+
 ## [0.2.6] — 2026-12-09
 
 Patch release refreshing workspace dependencies for security advisories, adding macOS peer evidence parity, hardening CI/release workflows to read-only provenance tooling, and declaring repository taxonomy metadata.
@@ -257,7 +266,8 @@ First functional release. Transport, framing, schema validation, peer management
 - Transitive dependency duplication: `getrandom` (0.2 + 0.3) and `windows-sys` (0.60 + 0.61) via `jsonschema` dependency tree. No functional impact; tracked for supply chain awareness.
 - `cbindgen.toml` is present as a placeholder; the `ffi/` crate does not exist yet. Shipped in v0.1.1.
 
-[Unreleased]: https://github.com/3leaps/ipcprims/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/3leaps/ipcprims/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/3leaps/ipcprims/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/3leaps/ipcprims/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/3leaps/ipcprims/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/3leaps/ipcprims/compare/v0.2.3...v0.2.4

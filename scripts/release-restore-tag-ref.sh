@@ -59,8 +59,9 @@ GIT_CONFIG_COUNT=1 \
 [[ "$(git rev-parse --verify --quiet FETCH_HEAD)" == "$remote_object" ]] ||
 	die "origin's tag object differs from the API answer"
 git update-ref "refs/tags/$tag" "$remote_object"
-[[ "$(git rev-parse "refs/tags/$tag")" == "$remote_object" &&
-"$(git cat-file -t "refs/tags/$tag")" == tag &&
-"$(git rev-parse "refs/tags/$tag^{}")" == "$(git rev-parse HEAD)" ]] ||
+if [[ "$(git rev-parse "refs/tags/$tag")" != "$remote_object" ]] ||
+	[[ "$(git cat-file -t "refs/tags/$tag")" != tag ]] ||
+	[[ "$(git rev-parse "refs/tags/$tag^{}")" != "$(git rev-parse HEAD)" ]]; then
 	die 'runner-local tag is not the remote annotated tag at HEAD'
+fi
 echo "[ok] runner-local annotated tag restored for $tag"
