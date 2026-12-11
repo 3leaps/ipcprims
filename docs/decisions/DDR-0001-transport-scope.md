@@ -8,7 +8,7 @@
 
 ipcprims provides framed IPC primitives over Unix domain sockets (and future Windows named pipes). The wire format `[magic:2][length:4][channel:2][payload:N]` and the framing layer (`FrameReader<T: Read>`, `FrameWriter<T: Write>`) are already transport-agnostic — they operate over any `Read + Write` stream.
 
-Enterprise architects raised the question: should ipcprims support TCP as a transport, enabling use as a wide-area agent coordination protocol? This would be relevant for Lanyte Phase 5 (agent-to-agent federation), which calls for "lightweight, authenticated wire protocol over TLS" with schema-validated messages.
+Enterprise architects raised the question: should ipcprims support TCP as a transport, enabling use as a wide-area agent coordination protocol? That use case calls for a "lightweight, authenticated wire protocol over TLS" with schema-validated messages.
 
 ### Forces
 
@@ -50,7 +50,7 @@ Specifically:
 - v0.1.0 stays focused and shippable
 - No unnecessary TLS/networking complexity in the initial release
 - The crate structure already supports this evolution (generic `FrameReader<T>`, separate transport crate)
-- Lanyte Phase 5 federation can reuse the full ipcprims stack with just a new transport binding
+- Future wide-area federation transports can reuse the full ipcprims stack with just a new transport binding
 
 **Negative:**
 
@@ -63,5 +63,5 @@ Specifically:
 
 ## References
 
-- Lanyte Platform Architecture: agent-to-agent wire protocol (Phase 5)
-- Lanyte Security Runtime: IPC boundary model
+- Wide-area peer federation architecture
+- Local IPC security boundary model

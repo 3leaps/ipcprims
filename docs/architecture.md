@@ -2,12 +2,12 @@
 
 ## Context
 
-ipcprims provides framed IPC primitives for applications where multiple processes need reliable, structured communication over local transports. It is the IPC substrate for the Lanyte autonomous AI agent platform and a general-purpose library for any multi-process system.
+ipcprims provides framed IPC primitives for applications where multiple processes need reliable, structured communication over local transports. It is a general-purpose library for local multi-process and agent systems.
 
 ```
 ┌─────────────────────────────────────────────────┐
 │              Application Layer                   │
-│   (Lanyte Gateway, your service, CLI tools)      │
+│   (your gateway, service, CLI tools)             │
 ├─────────────────────────────────────────────────┤
 │              ipcprims-peer                       │
 │   Peer · PeerListener · connect() · handshake    │
@@ -52,12 +52,12 @@ Header: 8 bytes. Max payload: 16 MiB (configurable).
 
 ## Channel Model
 
-| Range       | Purpose                                                 |
-| ----------- | ------------------------------------------------------- |
-| 0 (CONTROL) | Handshake, ping/pong, shutdown — protocol-level         |
-| 1–4         | Built-in: COMMAND, DATA, TELEMETRY, ERROR               |
-| 5–255       | Reserved for future ipcprims use                        |
-| 256+        | Application-defined (e.g., Lanyte: 256=MAIL, 257=PROXY) |
+| Range       | Purpose                                           |
+| ----------- | ------------------------------------------------- |
+| 0 (CONTROL) | Handshake, ping/pong, shutdown — protocol-level   |
+| 1–4         | Built-in: COMMAND, DATA, TELEMETRY, ERROR         |
+| 5–255       | Reserved for future ipcprims use                  |
+| 256+        | Application-defined (e.g., 256=EVENTS, 257=PROXY) |
 
 ## Transport Extensibility
 
@@ -69,7 +69,7 @@ The framing layer (`FrameReader<T: Read>`, `FrameWriter<T: Write>`) works with a
 
 ipcprims provides **mechanisms**, not **policy**:
 
-- **Schema validation**: Configurable strictness. Consumers like Lanyte enable strict mode (`deny_unknown_fields`, fail on missing schema).
+- **Schema validation**: Configurable strictness. Security-sensitive consumers can enable strict mode (`deny_unknown_fields`, fail on missing schema).
 - **Peer identity**: Exposes OS-level credentials (SO_PEERCRED) and optional auth token in handshake. Policy enforcement is the consumer's responsibility.
 - **Observability**: Emits `tracing` events on send/recv. Consumers attach subscribers for audit logging.
 
