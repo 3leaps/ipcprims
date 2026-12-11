@@ -21,6 +21,12 @@ if [[ "${1:-}" == --published ]]; then
 elif [[ $# -gt 0 ]]; then
 	die 'usage: verify-pinned-tag.sh [--published]'
 fi
+if [[ -z "${RELEASE_DECERNOR_BIN:-}" && -n "${IPCPRIMS_DECERNOR_BIN:-}" ]]; then
+	# shellcheck source=scripts/release-decernor.sh
+	source "$root/scripts/release-decernor.sh"
+	resolve_release_decernor
+	export RELEASE_DECERNOR_BIN
+fi
 : "${RELEASE_DECERNOR_BIN:?resolve the checker before verifying tags}"
 tag_version
 canonical="$(git rev-parse --verify --quiet "refs/tags/$IPCPRIMS_RELEASE_TAG")" || die "$IPCPRIMS_RELEASE_TAG is absent"

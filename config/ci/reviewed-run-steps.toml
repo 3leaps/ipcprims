@@ -15,8 +15,8 @@
 
 [delegated_scripts]
 "Makefile" = "60baf6a98c4711e2efa8dfe4638aaea29baa028d9f11fb2d68ca7bd676aeaaf2"
-"VERSION" = "be3c6d2c6c406a64d44f0b6464a887e290416dd90c524094485b1be00936d6d7"
-"bindings/typescript/package.json" = "d98a857e00049760b5e472a35484b0a2b77eaec8624805d7b253991fa86fd28e"
+"VERSION" = "5b57e3b8c153d1d33b0c0f1ee29d3de1bf93232ed95aa78b80fe885e99faa915"
+"bindings/typescript/package.json" = "36fd02550f3b22db14fc36bacbec0d76eaa679d6f49b820f2f690df07b7a36c9"
 "bindings/typescript/scripts/augment-types.mjs" = "83f3f02d6c3b6b5750d375477d784696537866232d0c6db7c4b6dda5917304e5"
 "bindings/typescript/scripts/check-export-drift.mjs" = "8f4816e66dd699d664359fa68ed8548b65033f320e517eb1b09f4cbafa0685ea"
 "bindings/typescript/scripts/check-pack.mjs" = "c5c42419847955df205a89fd71e0f348ee3915fcb2b7381dcd47e736f1868ae9"
@@ -42,7 +42,7 @@
 "scripts/release-integrity.mjs" = "eaf436e1b3b89a2f7dd8da9d8e4292e2b95d9979350b0760ec42750e19558e76"
 "scripts/release-integrity.test.mjs" = "d97c6d29986d7dcd488660b28c61274b3fea3c915402e5b1ac06cbf9d50b10c0"
 "scripts/release-materialize-tag-messages.mjs" = "a262fc78ea8ef0f973d17009658f4fcdcca5551ac21f896a7aa1d759afe07813"
-"scripts/release-restore-tag-ref.sh" = "2ad9cbec38e7cceb80046fc0d7c17e59f392da44f908ce4dadc4842b9df079ad"
+"scripts/release-restore-tag-ref.sh" = "9dbafce7b403c6999f6e35e41923f0528704da0dadfd76e72555b9a239afe04d"
 "scripts/release-source-check.py" = "7035b64af59d94d02990492033f05e36665cf57212e4469d2cbd1f16788e2ccc"
 "scripts/release-stage-published.sh" = "46619dca0fca420a7f2fe9b663fd895d286433716d291ea2814d88c00fa451f0"
 "scripts/release-tag-common.sh" = "1a0d76b95f0be67933c987833c225d506ddf49d82980c0cd16a778dd474aa4c4"
@@ -51,7 +51,7 @@
 "scripts/release-workflow-pin.py" = "c0e0afd6eddf9e98eb8d08778839e3a0d2280e0b49762861e8335170277ead09"
 "scripts/strip-ffi-bitcode.sh" = "28dd0fc27c9f6945fc9f9d83c85965b69606c8b8c85f62680b47729a22a7494a"
 "scripts/test_check_ci_pins.py" = "d5a572e6cbe3fdeb84b1315a6a7df20779f5a5e4569c66b65d91999be722262e"
-"scripts/verify-pinned-tag.sh" = "62cbd5cb1388378684b0be0c801c72e14ee31b345bfa0f8f198d8cd3b6994e36"
+"scripts/verify-pinned-tag.sh" = "1b953c2c2c1759a4648a2c45df9bdc072bd19f91b9e89e4024411a8a679080bc"
 "scripts/verify-public-keys.sh" = "c736d79038893a4ff5d3f6e8290e11a9d337a84d8d56ae5b2a6a57bde0f237e9"
 "scripts/verify-signatures.sh" = "737aeee10df8e2678fd6a5b7bfbec56838f942704733c4bcb2f8a5bb305e2fc4"
 "scripts/version-pack.mjs" = "b2a5d81f7b248f1daef0e57f5a0cae17a7ea67e4514a270f0be626b35410ad14"

@@ -1,0 +1,24 @@
+{
+  "schema": "ipcprims-release-plan/v1",
+  "version": "0.2.7",
+  "provenance_policy": "commit_footer",
+  "surfaces": {
+    "rust": {
+      "disposition": "publish"
+    },
+    "cli": {
+      "disposition": "publish"
+    },
+    "ffi": {
+      "disposition": "publish"
+    },
+    "go": {
+      "disposition": "skip",
+      "retained_version": "0.2.6",
+      "lock_phase": "resolved"
+    },
+    "typescript": {
+      "disposition": "publish"
+    }
+  }
+}

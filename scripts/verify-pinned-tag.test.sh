@@ -141,4 +141,6 @@ out="$(verify --published)"
 printf 'Release 9.9.9\n' >"$messages/v9.9.9.txt"
 sign "$fixture_dir/gpg" "$subkey" v9.9.9 "v$version^{commit}"
 expect_fail_with 'cannot resolve the release tag set' bash -c "cd '$repo' && IPCPRIMS_RELEASE_TAG=v9.9.9 RELEASE_DECERNOR_BIN='$decernor' ./scripts/verify-pinned-tag.sh --published"
+out="$(cd "$repo" && env -u RELEASE_DECERNOR_BIN IPCPRIMS_DECERNOR_BIN="$decernor" IPCPRIMS_RELEASE_TAG="v$version" ./scripts/verify-pinned-tag.sh --published)"
+[[ "$out" == *"2 signed tag(s) verified"* ]]
 echo '[ok] verify-pinned-tag controls passed'

@@ -166,11 +166,11 @@ fetch_refuses() {
 	shift
 	rm -rf "$dir" "$dir.anchor"
 	reset_listings
-	(cd "$repo" && env FIXTURE_ATTEMPT="$good" "$@" env IPCPRIMS_RELEASE_TAG=v1.2.3 ./scripts/release-fetch-ci-artifacts.sh "$dir") \
-		>"$scratch/out" 2>&1 && {
+	if (cd "$repo" && env FIXTURE_ATTEMPT="$good" "$@" env IPCPRIMS_RELEASE_TAG=v1.2.3 ./scripts/release-fetch-ci-artifacts.sh "$dir") \
+		>"$scratch/out" 2>&1; then
 		echo "error: expected rejection: $reason" >&2
 		exit 1
-	}
+	fi
 	grep -q "$reason" "$scratch/out" || {
 		echo "error: missing named rejection: $reason" >&2
 		cat "$scratch/out" >&2
@@ -256,10 +256,10 @@ FIXTURE_ATTEMPT="$good" fail 'is not empty' env IPCPRIMS_RELEASE_TAG=v1.2.3 ./sc
 # re-reads the run and the listing after the download.
 : >"$FIXTURE_LOG"
 (cd "$repo" && FIXTURE_ATTEMPT="$good" env IPCPRIMS_RELEASE_TAG=v1.2.3 ./scripts/release-fetch-ci-artifacts.sh "$scratch/d2") >/dev/null
-grep -q '^api repos/3leaps/ipcprims/actions/artifacts/501/zip$' "$FIXTURE_LOG"
+grep -q '^api repos/3leaps/ipcprims/actions/artifacts/501/zip --hostname github\.com$' "$FIXTURE_LOG"
 if grep -q '^run download' "$FIXTURE_LOG"; then exit 1; fi
-[[ "$(grep -c '^api repos/3leaps/ipcprims/actions/runs/11/artifacts?per_page=100$' "$FIXTURE_LOG")" == 2 ]]
-[[ "$(grep -n '' "$FIXTURE_LOG" | grep -E 'artifacts(/501/zip|\?per_page=100)$' | tail -1)" == *'/runs/11/artifacts?per_page=100' ]]
+[[ "$(grep -c '^api repos/3leaps/ipcprims/actions/runs/11/artifacts?per_page=100 --hostname github\.com$' "$FIXTURE_LOG")" == 2 ]]
+[[ "$(grep -n '' "$FIXTURE_LOG" | grep -E 'artifacts(/501/zip|\?per_page=100) --hostname github\.com$' | tail -1)" == *'/runs/11/artifacts?per_page=100 --hostname github.com' ]]
 digest="sha256:$(shasum -a 256 "$FIXTURE_DIR/artifact.zip" | awk '{print $1}')"
 [[ "$(cat "$scratch/d2.anchor")" == "$(printf 'tag=v1.2.3\nobject=%s\ncommit=%s\nrun=11\nattempt=2\nartifact=501\ndigest=%s\nfile=%s ipcprims-1.2.3-linux-amd64.tar.gz' "$object" "$commit" "$digest" "$(printf pkg | shasum -a 256 | awk '{print $1}')")" ]]
 [[ -f "$scratch/d2/ipcprims-1.2.3-linux-amd64.tar.gz" ]]
